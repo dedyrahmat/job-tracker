@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { JT, type App, type Digest, type Discovery } from '../core';
 import { useDesk } from '../desk';
 import { NeedsYou } from '../NeedsYou';
-import { dayLabel, dayNum, Icon, proofEmail, ProofLink, signDay, stamp, Status, statusMove, SignTitle, time, companyOf } from '../ui';
+import { Because, dayLabel, dayNum, Icon, signDay, stamp, Status, statusMove, SignTitle, time, companyOf } from '../ui';
 import { href } from '../useData';
 
 const LEGEND = ['Offer', 'Interviewing', 'Assessment', 'Active', 'On Hold', 'Rejected'];
@@ -45,13 +45,11 @@ export function Today() {
                     const when = JT.parseDate(a.ts);
                     return (
                       <tr key={a.id}>
-                        <td className="n">{when ? stamp(when, now) : ''}</td>
-                        <td><a className="strong" href={href('applications/' + a.ref_id)}>{app?.company || companyOf(a)}</a></td>
+                        <td className="n lead">{when ? stamp(when, now) : ''}</td>
+                        <td className="wide"><a className="strong" href={href('applications/' + a.ref_id)}>{app?.company || companyOf(a)}</a></td>
                         <td>{move ? <span className="move">{move.from}<Icon name="arrow" size={14} />{move.to}</span> : 'Added from an email'}</td>
-                        <td>{(move?.to || app?.status) && <Status status={move?.to || app?.status || ''} />}</td>
-                        <td>{a.source === 'gmail' || proofEmail(a, data.emails)
-                          ? <ProofLink email={proofEmail(a, data.emails)} />
-                          : <span className="by-you"><Icon name="person" size={14} />You</span>}</td>
+                        <td className="end">{(move?.to || app?.status) && <Status status={move?.to || app?.status || ''} />}</td>
+                        <td><Because a={a} emails={data.emails} /></td>
                       </tr>
                     );
                   })}
@@ -170,11 +168,11 @@ function AfterThat({ digest, discs }: { digest: Digest; discs: Discovery[] }) {
           const item = l.app || l.disc!;
           return (
             <tr key={l.key}>
-              <td className="n">{l.when ? dayLabel(l.when, now) : 'No date'}</td>
+              <td className="n lead">{l.when ? dayLabel(l.when, now) : 'No date'}</td>
               <td><a className="strong" href={href((l.app ? 'applications/' : 'discoveries/') + item.id)}>{item.company}</a></td>
-              <td>{item.title}</td>
-              <td>{l.what}</td>
-              <td>{l.app ? <Status status={l.status} /> : <span className="status"><Icon name="discovery" size={12} />Discovery</span>}</td>
+              <td className="sub">{item.title}</td>
+              <td className="wide">{l.what}</td>
+              <td className="end">{l.app ? <Status status={l.status} /> : <span className="status"><Icon name="discovery" size={12} />Discovery</span>}</td>
             </tr>
           );
         })}

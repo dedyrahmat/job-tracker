@@ -79,7 +79,7 @@ function DiscoveryRow({ d, focus, now }: { d: Discovery; focus: boolean; now: Da
       <div className="disc-body">
         <h3>{d.company} · {d.title}</h3>
         <p className="meta">
-          {[d.work_arrangement, d.location, d.salary].filter(Boolean).join(' · ')}
+          {[...new Set([d.work_arrangement, d.location, d.salary].filter(Boolean))].join(' · ')}
           {deadline && <> · <b className={deadline.getTime() - now.getTime() < 3 * 86400000 ? 'due' : ''}>{deadline < now ? 'Closed ' : 'Apply by '}{dayLabel(deadline, now)}</b></>}
         </p>
         {d.why && <p className="why">{d.why}</p>}
@@ -89,18 +89,18 @@ function DiscoveryRow({ d, focus, now }: { d: Discovery; focus: boolean; now: Da
             {gaps.length > 0 && <div><dt><Icon name="plus" size={14} />Gaps</dt><dd>{gaps.join(', ')}</dd></div>}
           </dl>
         )}
-        <div className="actions">
-          {(d.status === 'New' || d.status === 'Saved') && <>
-            <button className="btn btn-primary" disabled={!!busy} onClick={() => act('apply', `${d.company} added to your applications.`)}>{label('apply', 'I applied')}</button>
-            {d.status === 'New' && <button className="btn" disabled={!!busy} onClick={() => act('save', `${d.company} saved.`)}>{label('save', 'Save')}</button>}
-            <button className="btn" disabled={!!busy} onClick={() => act('dismiss', `${d.company} dismissed.`)}>{label('dismiss', 'Dismiss')}</button>
-          </>}
-          {d.status === 'Applied' && d.application_id && <a className="btn btn-primary" href={href('applications/' + d.application_id)}>Open application</a>}
-          {(d.status === 'Dismissed' || d.status === 'Expired') && (
-            <button className="btn" disabled={!!busy} onClick={() => act('restore', `${d.company} is back in New.`)}>{label('restore', 'Restore')}</button>
-          )}
-          {link && <a className="btn btn-quiet" href={link} target="_blank" rel="noreferrer"><Icon name="external" size={14} />Job post</a>}
-        </div>
+      </div>
+      <div className="actions">
+        {(d.status === 'New' || d.status === 'Saved') && <>
+          <button className="btn btn-primary" disabled={!!busy} onClick={() => act('apply', `${d.company} added to your applications.`)}>{label('apply', 'I applied')}</button>
+          {d.status === 'New' && <button className="btn" disabled={!!busy} onClick={() => act('save', `${d.company} saved.`)}>{label('save', 'Save')}</button>}
+          <button className="btn" disabled={!!busy} onClick={() => act('dismiss', `${d.company} dismissed.`)}>{label('dismiss', 'Dismiss')}</button>
+        </>}
+        {d.status === 'Applied' && d.application_id && <a className="btn btn-primary" href={href('applications/' + d.application_id)}>Open application</a>}
+        {(d.status === 'Dismissed' || d.status === 'Expired') && (
+          <button className="btn" disabled={!!busy} onClick={() => act('restore', `${d.company} is back in New.`)}>{label('restore', 'Restore')}</button>
+        )}
+        {link && <a className="btn btn-quiet" href={link} target="_blank" rel="noreferrer"><Icon name="external" size={14} />Job post</a>}
       </div>
     </li>
   );

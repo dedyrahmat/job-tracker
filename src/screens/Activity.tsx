@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { JT, type Activity as Row } from '../core';
 import { useDesk } from '../desk';
 import { NeedsYou } from '../NeedsYou';
-import { Icon, proofEmail, ProofLink, SignTitle, stamp, type IconName } from '../ui';
+import { Because, Icon, SignTitle, stamp, type IconName } from '../ui';
 import { href } from '../useData';
 
 const GROUPS: { id: string; label: string; icon: IconName; test: (t: string) => boolean }[] = [
@@ -33,9 +33,10 @@ export function Activity() {
           {GROUPS.map((x) => <button key={x.id} aria-pressed={group === x.id} onClick={() => { setGroup(x.id); setShown(PAGE); }}>{x.label}</button>)}
         </div>
         {rows.length === 0 ? <p className="empty">Nothing here yet.</p> : (
-          <ol className="log">
-            {rows.slice(0, shown).map((a) => <LogRow key={a.id} a={a} />)}
-          </ol>
+          <table className="board-table log" aria-labelledby="log">
+            <thead><tr><th scope="col">When</th><th scope="col">What</th><th scope="col">Because</th></tr></thead>
+            <tbody>{rows.slice(0, shown).map((a) => <LogRow key={a.id} a={a} />)}</tbody>
+          </table>
         )}
         {rows.length > shown && <button className="btn more" onClick={() => setShown((n) => n + PAGE)}>Show {Math.min(PAGE, rows.length - shown)} more</button>}
         <p className="hint">The sheet keeps every row. This page shows the latest 300.</p>
@@ -50,18 +51,17 @@ export function Activity() {
 function LogRow({ a }: { a: Row }) {
   const { data, now } = useDesk();
   const d = JT.parseDate(a.ts);
-  const proof = proofEmail(a, data.emails);
   const target = a.ref_type === 'application' && a.ref_id ? 'applications/' + a.ref_id : a.ref_type === 'discovery' && a.ref_id ? 'discoveries/' + a.ref_id : '';
-  const by = a.source === 'manual' ? 'You' : a.source === 'gmail' ? 'Email sync' : a.source === 'scheduler' ? 'Scheduled search' : a.source;
   return (
-    <li className={'log-row' + (a.type === 'sync_failed' ? ' failed' : '')}>
-      <span className="n">{d ? stamp(d, now) : ''}</span>
-      <span className="pic pic-sm"><Icon name={iconFor(a.type)} size={14} /></span>
-      <span className="log-text">
-        {target ? <a href={href(target)}>{a.summary}</a> : a.summary}
-        <small>{by}</small>
-      </span>
-      <ProofLink email={proof} />
-    </li>
+    <tr className={a.type === 'sync_failed' ? 'failed' : undefined}>
+      <td className="n lead">{d ? stamp(d, now) : ''}</td>
+      <td className="wide">
+        <span className="log-what">
+          <span className="pic pic-sm"><Icon name={iconFor(a.type)} size={14} /></span>
+          {target ? <a href={href(target)}>{a.summary}</a> : a.summary}
+        </span>
+      </td>
+      <td className="end"><Because a={a} emails={data.emails} /></td>
+    </tr>
   );
 }

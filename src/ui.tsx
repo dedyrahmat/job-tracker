@@ -116,6 +116,15 @@ export function ProofLink({ email }: { email: Email | null }) {
     : <span className="proof" title={email.subject}><Icon name="mail" size={14} />Email</span>;
 }
 
+/** Why a log row happened: the email that caused it, else who did it. Never blank. */
+export function Because({ a, emails }: { a: Activity; emails: Email[] }) {
+  const email = proofEmail(a, emails);
+  if (email) return <ProofLink email={email} />;
+  if (a.source === 'manual') return <span className="by"><Icon name="person" size={14} />You</span>;
+  if (a.source === 'scheduler') return <span className="by"><Icon name="discovery" size={14} />Scheduled search</span>;
+  return <span className="by"><Icon name="mail" size={14} />{a.source === 'gmail' ? 'Email sync' : a.source || 'System'}</span>;
+}
+
 /** "Interviewing to Offer" from a status_changed row (detail first, summary as the fallback). */
 export function statusMove(a: Activity): { from: string; to: string } | null {
   const d = JT.parseJSON<{ from?: string; to?: string }>(a.detail, {});

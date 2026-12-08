@@ -94,7 +94,7 @@ export function AppDetail({ app, backTo }: { app: App; backTo: string }) {
           <p className="provenance">
             {manual
               ? <><Icon name="person" size={14} />You set this status. Email sync will not change it.</>
-              : <><Icon name="mail" size={14} />Set from email{proof && <> · <ProofLink email={proof} /></>}</>}
+              : proof ? <>Set from email · <ProofLink email={proof} /></> : <><Icon name="mail" size={14} />Set from email</>}
           </p>
         </div>
 
@@ -106,7 +106,7 @@ export function AppDetail({ app, backTo }: { app: App; backTo: string }) {
         </div>
 
         <details className="more">
-          <summary>Job details</summary>
+          <summary><Icon name="plus" size={14} />Job details</summary>
           <div className="grid2">
             <Field label="Company"><input value={form.company} onChange={set('company')} required maxLength={300} /></Field>
             <Field label="Role"><input value={form.title} onChange={set('title')} maxLength={300} /></Field>

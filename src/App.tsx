@@ -74,8 +74,8 @@ export default function App() {
     return <Connect message={authMessage} onConnected={(c) => { saveConnection(c); setAuthMessage(''); setConn(c); }} />;
   }
 
-  const counts: Record<string, number> = digest ? {
-    discoveries: digest.newDiscoveries.length,
+  const counts: Record<string, number> = digest && data ? {
+    discoveries: data.discs.filter((d) => d.status === 'New').length,
     activity: digest.reviewEmails.length + digest.reviewApps.length + digest.ghosts.length,
   } : {};
 
@@ -130,7 +130,7 @@ function SyncMenu({ busy, desk, onDisconnect }: { busy: boolean; desk: Desk | nu
   const data = desk?.data;
   const at = data ? JT.parseDate(settingOf(data, 'last_sync_at')) : null;
   const status = data ? settingOf(data, 'last_sync_status') : '';
-  const label = syncing ? 'Syncing Gmail…' : busy ? 'Updating…' : status === 'error' ? 'Gmail sync failed' : at && desk ? `Gmail synced ${stamp(at, desk.now)} WIB` : 'Gmail not synced yet';
+  const label = syncing ? 'Syncing Gmail…' : busy ? 'Updating…' : MOCK ? 'Demo data' : status === 'error' ? 'Gmail sync failed' : at && desk ? `Gmail synced ${stamp(at, desk.now)} WIB` : 'Gmail not synced yet';
 
   async function syncNow() {
     if (!desk) return;

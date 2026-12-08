@@ -100,13 +100,13 @@ export function makeFixtures(now = new Date()) {
     mail('m10', '', ago(1, 5), 'interview', 'Quick chat about a frontend role?', 'Hi, I came across your profile and would love to schedule a call with you.', 'sam@mosaic-talent.example', { review: true, confidence: 'medium', company_guess: 'Mosaic Talent' })
   ];
 
-  const act = (id, ts, type, source, ref_id, summary) => ({ id, ts, type, source, ref_type: 'application', ref_id, summary, detail: '{}' });
+  const act = (id, ts, type, source, ref_id, summary, detail) => ({ id, ts, type, source, ref_type: 'application', ref_id, summary, detail: JSON.stringify(detail || {}) });
   const activity = [
-    act('act_d01', ago(1), 'status_changed', 'gmail', 'app_demo01', 'Kestrel Pay: Interviewing to Offer'),
-    act('act_d02', ago(3), 'status_changed', 'gmail', 'app_demo02', 'Northwind Labs: Active to Interviewing'),
-    act('act_d03', ago(4), 'status_changed', 'gmail', 'app_demo03', 'Arbor Health: Active to Assessment'),
-    act('act_d04', ago(6), 'status_changed', 'gmail', 'app_demo09', 'Brightline Studio: Active to Rejected'),
-    act('act_d05', ago(2), 'application_detected', 'gmail', 'app_demo12', 'New application detected: Copperleaf'),
+    act('act_d01', ago(1), 'status_changed', 'gmail', 'app_demo01', 'Kestrel Pay: Interviewing to Offer', { message_id: 'm03', from: 'Interviewing', to: 'Offer' }),
+    act('act_d02', ago(3), 'status_changed', 'gmail', 'app_demo02', 'Northwind Labs: Active to Interviewing', { message_id: 'm05', from: 'Active', to: 'Interviewing' }),
+    act('act_d03', ago(4), 'status_changed', 'gmail', 'app_demo03', 'Arbor Health: Active to Assessment', { message_id: 'm06', from: 'Active', to: 'Assessment' }),
+    act('act_d04', ago(6), 'status_changed', 'gmail', 'app_demo09', 'Brightline Studio: Active to Rejected', { message_id: 'm08', from: 'Active', to: 'Rejected' }),
+    act('act_d05', ago(2), 'application_detected', 'gmail', 'app_demo12', 'New application detected: Copperleaf', { message_id: 'm09' }),
     act('act_d06', ago(0, 2), 'sync_completed', 'gmail', '', 'Gmail sync finished: 1 new, 2 updated, 4 emails'),
     act('act_d07', ago(1, 2), 'discoveries_added', 'scheduler', 'run_demo', 'Scheduled search added 2 discoveries (5 verified, threshold 70%)')
   ];

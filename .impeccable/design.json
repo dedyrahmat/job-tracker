@@ -1,0 +1,157 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-09T00:00:00Z",
+  "title": "Design System: Job Desk",
+  "extensions": {
+    "colorMeta": {
+      "signal-yellow": { "role": "primary", "displayName": "Signal Yellow", "canonical": "#ffd200", "tonalRamp": ["#3d3200", "#665300", "#947800", "#c29e00", "#ffd200", "#ffe04d", "#ffec99", "#fff8db"] },
+      "sign-black": { "role": "neutral", "displayName": "Sign Black", "canonical": "#111111", "tonalRamp": ["#111111", "#2a2a2a", "#444444", "#5e5e5e", "#7a7a7a", "#9a9a9a", "#c4c4c4", "#ececec"] },
+      "concrete-ground": { "role": "neutral", "displayName": "Concrete Ground", "canonical": "#ececea", "tonalRamp": ["#262624", "#45453f", "#66665f", "#8c8c88", "#b4b4b0", "#d6d6d2", "#ececea", "#f8f8f6"] },
+      "panel-white": { "role": "neutral", "displayName": "Panel White", "canonical": "#ffffff" },
+      "panel-tint": { "role": "neutral", "displayName": "Panel Tint", "canonical": "#f4f4f1" },
+      "hairline-rule": { "role": "neutral", "displayName": "Hairline Rule", "canonical": "#e3e3e0" },
+      "muted-ink": { "role": "neutral", "displayName": "Muted Ink", "canonical": "#555555" },
+      "label-grey": { "role": "neutral", "displayName": "Label Grey", "canonical": "#666666" },
+      "bar-text": { "role": "neutral", "displayName": "Bar Text", "canonical": "#bdbdbd" },
+      "on-yellow-ink": { "role": "neutral", "displayName": "On-Yellow Ink", "canonical": "#2b2600" },
+      "danger-red": { "role": "neutral", "displayName": "Danger Red", "canonical": "#b3261e" },
+      "status-active": { "role": "status", "displayName": "Active (ring)", "canonical": "#2a62d6" },
+      "status-interviewing": { "role": "status", "displayName": "Interviewing (filled circle)", "canonical": "#6a4bd8" },
+      "status-assessment": { "role": "status", "displayName": "Assessment (diamond)", "canonical": "#b87400" },
+      "status-offer": { "role": "status", "displayName": "Offer (square)", "canonical": "#0a8f5a" },
+      "status-hired": { "role": "status", "displayName": "Hired (triangle)", "canonical": "#0b6b45" },
+      "status-rejected": { "role": "status", "displayName": "Rejected (cross)", "canonical": "#c62828" },
+      "status-hold": { "role": "status", "displayName": "On Hold (pause bars)", "canonical": "#5a6472" },
+      "status-quiet": { "role": "status", "displayName": "Quiet: Withdrawn, Ghosted, Closed", "canonical": "#767676" }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Gate Numeral", "purpose": "The date in the yellow band. 56px on phone." },
+      "numeral-score": { "displayName": "Score Numeral", "purpose": "Discovery match score. 36px on phone." },
+      "numeral-count": { "displayName": "Count Numeral", "purpose": "Count strips. 34px on phone." },
+      "headline": { "displayName": "Band Headline", "purpose": "The next event's title in the band. 22px on phone." },
+      "title-detail": { "displayName": "Detail Title", "purpose": "Application name in the detail pane." },
+      "title": { "displayName": "Sign Title", "purpose": "Section titles beside pictogram squares." },
+      "body": { "displayName": "Body", "purpose": "Base text; reading copy capped at 72ch." },
+      "label": { "displayName": "Board Label", "purpose": "Uppercase table headers and field labels in Label Grey." }
+    },
+    "shadows": [
+      { "name": "floating-menu", "value": "0 14px 36px rgb(0 0 0 / 0.22)", "purpose": "Sync menu only, with a 2px black border." },
+      { "name": "toast", "value": "0 10px 28px rgb(0 0 0 / 0.28)", "purpose": "Black confirmation toast only." },
+      { "name": "selected-cell-bar", "value": "inset 0 5px 0 #111", "purpose": "Marks the active filter cell in a count strip; a marker, not elevation." }
+    ],
+    "motion": [
+      { "name": "ease", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "The one easing curve for all transitions." },
+      { "name": "state", "value": "120ms", "purpose": "Hover and colour changes on buttons, links, cards, count cells." },
+      { "name": "drag-target", "value": "140ms", "purpose": "Board column header and body lighting during drag-over." },
+      { "name": "split-flap", "value": "170ms", "purpose": "Status word turns over (rotateX -85deg to 0, hinged at top) when a card lands in a new column." },
+      { "name": "toast-in", "value": "180ms", "purpose": "Toast rises 8px into place." },
+      { "name": "reduced-motion", "value": "0.01ms", "purpose": "All animation and transition durations collapse under prefers-reduced-motion." }
+    ],
+    "breakpoints": [
+      { "name": "stack", "value": "1100px" },
+      { "name": "phone", "value": "760px" },
+      { "name": "touch", "value": "pointer: coarse (44px targets)" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Black slab with yellow text for the next action in a row or form.",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Mark ghosted</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 12px; border: 2px solid var(--ink, #111); border-radius: 0; font: 700 14px/1.2 var(--font, 'Source Sans 3', system-ui, sans-serif); cursor: pointer; transition: background 120ms cubic-bezier(0.16, 1, 0.3, 1), color 120ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn-primary { background: var(--ink, #111); color: var(--yellow, #ffd200); } .ds-btn-primary:hover { background: #2a2a2a; } .ds-btn:focus-visible { outline: 3px solid var(--ink, #111); outline-offset: 2px; }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "White slab in a 2px black frame for the secondary choice.",
+      "html": "<button class=\"ds-btn-outline\">Still active</button>",
+      "css": ".ds-btn-outline { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 12px; border: 2px solid var(--ink, #111); border-radius: 0; background: var(--panel, #fff); color: var(--ink, #111); font: 700 14px/1.2 var(--font, 'Source Sans 3', system-ui, sans-serif); cursor: pointer; transition: background 120ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn-outline:hover { background: var(--panel-2, #f4f4f1); } .ds-btn-outline:focus-visible { outline: 3px solid var(--ink, #111); outline-offset: 2px; }"
+    },
+    {
+      "name": "Sign Band",
+      "kind": "custom",
+      "refersTo": "sign-band",
+      "description": "The gate sign: monumental date, next event, and the sign button.",
+      "html": "<div class=\"ds-band\"><div><span class=\"ds-gate\">9</span><small>WED DEC</small></div><div><h1>Follow up</h1><p>Today · Frontend Engineer</p></div><a class=\"ds-sign\" href=\"#\"><span class=\"ds-arrow\"><svg width=\"26\" height=\"26\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"square\"><path d=\"M3 12h16M12 5l7 7-7 7\"/></svg></span>Open application</a></div>",
+      "css": ".ds-band { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; align-items: center; gap: 26px; padding: 22px 30px; background: var(--yellow, #ffd200); color: var(--ink, #111); font-family: var(--font, 'Source Sans 3', system-ui, sans-serif); } .ds-gate { display: block; font-weight: 900; font-size: 76px; line-height: 0.9; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; } .ds-band small { display: block; margin-top: 6px; font-weight: 700; font-size: 15px; letter-spacing: 0.04em; } .ds-band h1 { margin: 0; font-weight: 700; font-size: 34px; line-height: 1.1; } .ds-band p { margin: 6px 0 0; font-size: 17px; color: var(--on-yellow, #2b2600); } .ds-sign { display: inline-flex; align-items: center; gap: 14px; min-height: 56px; padding: 8px 20px 8px 8px; background: var(--ink, #111); color: var(--yellow, #ffd200); font-weight: 700; font-size: 16px; text-decoration: none; white-space: nowrap; } .ds-sign:hover { background: #2a2a2a; } .ds-sign:focus-visible { outline: 3px solid var(--ink, #111); outline-offset: 2px; } .ds-arrow { display: grid; place-items: center; width: 40px; height: 40px; border: 2px solid var(--yellow, #ffd200); }"
+    },
+    {
+      "name": "Sign Title",
+      "kind": "custom",
+      "description": "Section heading beside a black pictogram square with a white square-cap glyph.",
+      "html": "<h2 class=\"ds-sign-title\"><span class=\"ds-pic\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"square\"><path d=\"M12 3v12M12 18.5v2.5\"/></svg></span>Needs you</h2>",
+      "css": ".ds-sign-title { display: flex; align-items: center; gap: 10px; margin: 0; font: 700 18px/1.2 var(--font, 'Source Sans 3', system-ui, sans-serif); color: var(--ink, #111); } .ds-pic { width: 28px; height: 28px; display: grid; place-items: center; flex: none; background: var(--ink, #111); color: #fff; }"
+    },
+    {
+      "name": "Board Table",
+      "kind": "custom",
+      "description": "Departure-board rows: uppercase labels over a 2px ink rule, status as shape plus word.",
+      "html": "<table class=\"ds-board\"><thead><tr><th>When</th><th>Company</th><th>Status</th></tr></thead><tbody><tr><td class=\"ds-n\">Tomorrow</td><td>Northwind Labs</td><td><span class=\"ds-status\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 12 12\"><circle cx=\"6\" cy=\"6\" r=\"5.25\" fill=\"#6a4bd8\"/></svg>Interviewing</span></td></tr><tr><td class=\"ds-n\">Sun 13</td><td>Arbor Health</td><td><span class=\"ds-status\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 12 12\"><path d=\"M6 .5L11.5 6 6 11.5.5 6z\" fill=\"#b87400\"/></svg>Assessment</span></td></tr></tbody></table>",
+      "css": ".ds-board { width: 100%; border-collapse: collapse; background: var(--panel, #fff); font: 400 15px/1.45 var(--font, 'Source Sans 3', system-ui, sans-serif); color: var(--ink, #111); } .ds-board th { text-align: left; padding: 8px 10px; border-bottom: 2px solid var(--ink, #111); font-weight: 700; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-2, #666); } .ds-board td { padding: 11px 10px; border-bottom: 1px solid var(--rule, #e3e3e0); } .ds-board tbody tr:hover { background: var(--panel-2, #f4f4f1); } .ds-n { font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; } .ds-status { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; white-space: nowrap; }"
+    },
+    {
+      "name": "Count Strip",
+      "kind": "custom",
+      "description": "One non-wrapping row of 900-weight counts under a 2px ink rule.",
+      "html": "<div class=\"ds-counts\"><a href=\"#\"><em>1</em><span>Offer</span></a><a href=\"#\" aria-current=\"true\"><em>5</em><span>Active</span></a><a href=\"#\"><em>2</em><span>Rejected</span></a></div>",
+      "css": ".ds-counts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); overflow-x: auto; border-top: 2px solid var(--ink, #111); background: var(--panel, #fff); font-family: var(--font, 'Source Sans 3', system-ui, sans-serif); } .ds-counts a { display: flex; flex-direction: column; gap: 2px; padding: 10px; border-right: 1px solid var(--rule, #e3e3e0); color: var(--ink, #111); text-decoration: none; transition: background 120ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-counts a:last-child { border-right: 0; } .ds-counts em { font-style: normal; font-weight: 900; font-size: 42px; line-height: 1; font-variant-numeric: tabular-nums; } .ds-counts span { font-weight: 700; font-size: 14px; } .ds-counts a:hover { background: var(--panel-2, #f4f4f1); } .ds-counts a[aria-current='true'] { background: var(--panel-2, #f4f4f1); box-shadow: inset 0 5px 0 var(--ink, #111); } .ds-counts a:focus-visible { outline: 3px solid var(--ink, #111); outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Square white field in a 2px black frame with an uppercase label.",
+      "html": "<label class=\"ds-field\"><span>Next action</span><input placeholder=\"Reply by Friday\"></label>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 4px; font-family: var(--font, 'Source Sans 3', system-ui, sans-serif); } .ds-field span { font-weight: 700; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted-2, #666); } .ds-field input { min-height: 36px; padding: 6px 9px; border: 2px solid var(--ink, #111); border-radius: 0; background: var(--panel, #fff); font: inherit; font-size: 15px; color: var(--ink, #111); } .ds-field input::placeholder { color: #6f6f6f; } .ds-field input:focus-visible { outline: 3px solid var(--ink, #111); outline-offset: 0; }"
+    },
+    {
+      "name": "Header Bar",
+      "kind": "nav",
+      "refersTo": "header-bar",
+      "description": "Black 56px bar; current page in white with a 3px yellow underline.",
+      "html": "<nav class=\"ds-bar\"><span class=\"ds-logo\"><span>J</span>Job Desk</span><a href=\"#\" aria-current=\"page\">Today</a><a href=\"#\">Applications</a><a href=\"#\">Discoveries <em>3</em></a></nav>",
+      "css": ".ds-bar { display: flex; align-items: center; gap: 24px; height: 56px; padding: 0 28px; background: var(--ink, #111); font-family: var(--font, 'Source Sans 3', system-ui, sans-serif); } .ds-logo { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 900; font-size: 19px; margin-right: 4px; } .ds-logo span { width: 26px; height: 26px; display: grid; place-items: center; background: var(--yellow, #ffd200); color: var(--ink, #111); font-size: 15px; } .ds-bar a { padding: 6px 2px; color: var(--bar-text, #bdbdbd); font-weight: 600; text-decoration: none; border-bottom: 3px solid transparent; transition: color 120ms cubic-bezier(0.16, 1, 0.3, 1); } .ds-bar a:hover { color: #fff; } .ds-bar a[aria-current='page'] { color: #fff; border-bottom-color: var(--yellow, #ffd200); } .ds-bar a:focus-visible { outline: 3px solid var(--yellow, #ffd200); outline-offset: 2px; } .ds-bar em { font-style: normal; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Terminal Signage",
+    "overview": "Job Desk is an airport departures system for one traveller: a developer running their own job search. The next thing that needs them is posted like a gate sign in a full-width yellow band; everything else is a departures board of ruled rows, uppercase column labels and bold status words. The mode is Operate: dense, scannable, built to be acted on inline rather than admired.\n\nThe world is made of three materials: light concrete ground, sign black and signal yellow. Panels are white slabs with square corners and no shadow, separated by the ground rather than by lines or lift. Weight carries the hierarchy: monumental 900-weight tabular numerals for dates, scores and counts, 700 for names and titles, 400 for supporting text. Pictograms are drawn, never typed, in one square-capped stroke inside black squares, the way a terminal sign pairs a symbol with a word. Motion is fast and mechanical, 120 to 180ms, with no bounce; the one signature movement is the split-flap turn of a status word.\n\nIt rejects the kanban-SaaS default of soft rounded cards on a grey canvas: nothing here is rounded, floated or tinted for decoration.",
+    "keyCharacteristics": [
+      "Signal yellow marks only the next decision or action, and the \"you are here\" wayfinding underline.",
+      "Square corners everywhere; borders are 2px sign black, rules are 1px hairlines.",
+      "Monumental 900-weight tabular numerals for every date, score and count.",
+      "Status is always a drawn shape plus a bold word, never colour alone.",
+      "Board tables with uppercase 12px labels over a 2px ink rule.",
+      "Authored square-cap SVG pictograms in black squares."
+    ],
+    "rules": [
+      { "name": "The Next-Move Rule", "body": "Yellow means \"this needs you next\". If an element is not the next decision, the next action, or the \"you are here\" marker, it is not yellow. Never use yellow as decoration, a section tint or a hover colour.", "section": "colors" },
+      { "name": "The Shape-First Rule", "body": "Status colour is never the signal on its own. Every status has a distinct drawn shape and a bold word; the colour only backs them up, and three quiet statuses deliberately share one grey.", "section": "colors" },
+      { "name": "The Monument Rule", "body": "Dates, scores and counts are numerals at weight 900 with tabular figures. Never set a figure that a person scans for in a lighter weight or proportional digits.", "section": "typography" },
+      { "name": "The Two-Weight Ladder Rule", "body": "Hierarchy comes from weight, not colour: 900 for numerals, 700 for names, titles and status words, 400 for everything that supports them.", "section": "typography" },
+      { "name": "The Ground-Gap Rule", "body": "Panels are separated by the concrete ground showing through, never by a border or shadow around the panel itself. Lines live inside panels, as table rules.", "section": "layout" },
+      { "name": "The Flat Sign Rule", "body": "Nothing on the page surface casts a shadow. A shadow means the layer floats above the page (menu, toast); in-flow content never gets one.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do reserve Signal Yellow (#ffd200) for the next decision or action: the band, primary-button text, a drag-target column header, due deadlines, needs-review flags and decision notices.",
+      "Do pair every status with its drawn 12px shape and a bold word.",
+      "Do set dates, scores and counts at weight 900 with tabular figures (76 / 56 / 42px).",
+      "Do draw pictograms as SVG on a 24px grid with a 2.5px square-cap stroke, inside black squares.",
+      "Do keep board tables to uppercase 12px headers over a 2px black rule with 1px hairline rows, and keep the phone row grammar: lead and status on line one, then a forced break.",
+      "Do let count strips and tab groups scroll as one row rather than wrap; on phone, fixed six-count strips become an even 2 x 3 grid.",
+      "Do format every date and time in one fixed timezone, the offset the data is stored in, so labels never shift with the viewer's device.",
+      "Do keep motion between 120 and 180ms on the shared ease-out curve (cubic-bezier(0.16, 1, 0.3, 1)), and respect reduced motion."
+    ],
+    "donts": [
+      "Don't round any corner; every surface, control and tag is square.",
+      "Don't put shadows on in-flow surfaces; only floating layers (menu, toast) may lift.",
+      "Don't use yellow as decoration, a section tint, or a hover state.",
+      "Don't show status by colour alone or invent a status without its own shape.",
+      "Don't use type glyphs, emoji or icon fonts as pictograms.",
+      "Don't add bounce, spring or decorative motion."
+    ]
+  }
+}

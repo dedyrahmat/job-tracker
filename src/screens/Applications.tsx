@@ -186,9 +186,9 @@ function Table({ apps, query }: { apps: App[]; query: Record<string, string> }) 
             const applied = JT.parseDate(a.applied_at), last = JT.lastActivityAt(a);
             return (
               <tr key={a.id}>
-                <td><a className="strong" href={href('applications/' + a.id, query)}>{a.company}</a></td>
-                <td>{a.title}</td>
-                <td><Status status={a.status} /></td>
+                <td className="lead"><a className="strong" href={href('applications/' + a.id, query)}>{a.company}</a></td>
+                <td className="sub wide">{a.title}</td>
+                <td className="end"><Status status={a.status} /></td>
                 <td>{a.stage}</td>
                 <td className="n">{applied ? dayLabel(applied, now) : ''}</td>
                 <td className="n">{last ? `${daysSince(last, now)}d ago` : ''}</td>
