@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "cascadia mono",
+        "createdAt": "2026-12-08T19:56:19.670Z",
+        "reason": "Claude triage: system monospace stack (ui-monospace, Cascadia Mono, Consolas) only for inline <code> function names in the Connect setup help, not a brand face"
+      }
+    ]
+  }
+}
