@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import { ApiError, type Edit } from './api';
-import { JT, type App, type Data } from './core';
+import { JT, type App, type Data, type Email } from './core';
 import type { Run } from './useData';
 
 export interface Desk {
@@ -11,6 +11,8 @@ export interface Desk {
   notify: (message: string, undo?: () => void) => void;
   /** When the person last left the app; null on a first visit. */
   lastSeen: Date | null;
+  /** Opens an email's text in a dialog over the page. */
+  openEmail: (email: Email) => void;
 }
 
 export const DeskContext = createContext<Desk | null>(null);

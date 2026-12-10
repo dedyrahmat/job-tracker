@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type Reac
 import { ApiError } from '../api';
 import { JT, type App, type AppEvent } from '../core';
 import { tagsOf, useChange, useDesk } from '../desk';
-import { dayLabel, emailUrl, Icon, proofEmail, ProofLink, shortStatus, stamp, StatusSelect } from '../ui';
+import { dayLabel, EmailLink, emailUrl, Icon, proofEmail, ProofLink, shortStatus, stamp, StatusSelect } from '../ui';
 import { go } from '../useData';
 
 // Typed text waits for Save. Status, stage, dates and tags save at once.
@@ -193,7 +193,7 @@ export function AppDetail({ app, backTo, edit }: { app: App; backTo: string; edi
               const d = JT.parseDate(m.date);
               return (
                 <li key={m.message_id}>
-                  <span>{emailUrl(m, data.account) ? <a href={emailUrl(m, data.account)} target="_blank" rel="noreferrer" title="Open in Gmail">{m.subject || '(no subject)'}</a> : m.subject}</span>
+                  <span>{emailUrl(m, data.account) ? <EmailLink email={m} title="Read the email">{m.subject || '(no subject)'}</EmailLink> : m.subject}</span>
                   <small>{[d && stamp(d, now), m.kind, m.from].filter(Boolean).join(' · ')}</small>
                 </li>
               );

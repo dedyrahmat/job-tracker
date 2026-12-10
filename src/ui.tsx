@@ -120,12 +120,20 @@ export function emailUrl(e: Email, account?: string): string {
   return JT.gmailUrl(account, e.thread_id) || e.view_url;
 }
 
+/** A link to the email. A plain click shows its text in a dialog; Ctrl, Cmd, Shift or middle click still goes to Gmail in a new tab. */
+export function EmailLink({ email, className, title, children }: { email: Email; className?: string; title?: string; children: ReactNode }) {
+  const { data, openEmail } = useDesk();
+  return (
+    <a className={className} href={emailUrl(email, data.account)} target="_blank" rel="noreferrer" title={title}
+      onClick={(e) => { if (e.button === 0 && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) { e.preventDefault(); openEmail(email); } }}>{children}</a>
+  );
+}
+
 export function ProofLink({ email, label = 'Email' }: { email: Email | null; label?: string }) {
   const { data } = useDesk();
   if (!email) return null;
-  const url = emailUrl(email, data.account);
-  return url
-    ? <a className="by" href={url} target="_blank" rel="noreferrer" title={email.subject}><Icon name="mail" size={14} />{label}</a>
+  return emailUrl(email, data.account)
+    ? <EmailLink email={email} className="by" title={email.subject}><Icon name="mail" size={14} />{label}</EmailLink>
     : <span className="by" title={email.subject}><Icon name="mail" size={14} />{label}</span>;
 }
 

@@ -33,6 +33,16 @@ export function createFakeAppsScript(JT, data, gmailThreads = []) {
     ScriptApp: { getProjectTriggers: () => [], deleteTrigger: () => {}, newTrigger: () => ({}) },
     Gmail: { Users: {
       getProfile: () => ({ emailAddress: 'me@example.com' }),
+      Messages: { get: (_me, id) => {
+        const known = gmailThreads.flatMap((t) => t.messages).find((m) => m.id === id);
+        if (known) return known;
+        const e = data.emails.find((x) => x.message_id === id);
+        if (!e) throw new Error('Not found');
+        const text = 'Hello,\n\n' + e.snippet + '\n\nBest regards,\n' + (e.company_guess || 'The hiring team');
+        return { id, threadId: e.thread_id, snippet: e.snippet, labelIds: ['INBOX'], internalDate: String(Date.parse(e.date)),
+          payload: { mimeType: 'text/plain', body: { data: btoa(text).replace(/\+/g, '-').replace(/\//g, '_') },
+            headers: [{ name: 'From', value: e.from }, { name: 'To', value: 'me@example.com' }, { name: 'Subject', value: e.subject }] } };
+      } },
       Threads: {
         list: () => ({ threads: gmailThreads.map((t) => ({ id: t.id })) }),
         get: (_me, id) => ({ messages: gmailThreads.find((t) => t.id === id).messages })

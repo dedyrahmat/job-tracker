@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ApiError, type Action } from './api';
 import { JT, type App, type Digest, type Email } from './core';
 import { live, useChange, useDesk } from './desk';
-import { emailUrl, Icon, shortStatus } from './ui';
+import { EmailLink, emailUrl, Icon, shortStatus } from './ui';
 import { href, type RunOptions } from './useData';
 
 const FIRST = 5;
@@ -67,7 +67,7 @@ function EmailRow({ email: e }: { email: Email }) {
     <li className="row">
       <span className="row-icon"><Icon name="mail" /></span>
       <div className="row-main">
-        {url ? <a className="strong" href={url} target="_blank" rel="noreferrer" title="Open in Gmail">{e.subject || '(no subject)'}</a> : <b>{e.subject}</b>}
+        {url ? <EmailLink email={e} className="strong" title="Read the email">{e.subject || '(no subject)'}</EmailLink> : <b>{e.subject}</b>}
         <p>{guess ? <>Looks like <b>{titled(guess)}</b>{status && status !== guess.status && <>. Linking marks it {shortStatus(status)}</>}</>
           : <>From {e.company_guess || e.from}. Which application is it about?</>}</p>
       </div>
@@ -114,7 +114,7 @@ function AppRow({ app: a }: { app: App }) {
           {status ? <>An email may mean <b>{shortStatus(status)}</b>. It is marked {shortStatus(a.status)} now.</>
             : /^Company was guessed/.test(a.review_reason) ? 'Is the company name right? It was guessed from the email address.'
             : a.review_reason || 'Check that this looks right.'}
-          {url && <> <a href={url} target="_blank" rel="noreferrer">Read the email</a></>}
+          {url && <> <EmailLink email={email}>Read the email</EmailLink></>}
         </p>
       </div>
       <div className="actions">

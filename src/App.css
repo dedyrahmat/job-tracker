@@ -309,6 +309,25 @@ code { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-siz
 .skeleton-title { width: 180px; height: 34px; margin-bottom: 26px; border-radius: var(--r-sm); }
 .skeleton-tile { height: 118px; }
 .skeleton-list { height: 340px; }
+.skeleton-line { height: 14px; margin-bottom: 12px; border-radius: 4px; }
+
+/* ---------------------------------------------------------------- an email over the page */
+.glance { width: 100%; max-width: none; height: 100%; max-height: none; padding: 5vh 5vw; border: 0; background: transparent; color: var(--ink); }
+.glance[open] { display: grid; place-items: center; }
+.glance::backdrop { background: rgb(6 9 13 / 0.78); }
+body:has(.glance[open]) { overflow: hidden; }
+.glance-panel {
+  display: flex; flex-direction: column; width: min(960px, 100%); max-height: 100%;
+  border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--card); box-shadow: var(--shadow-float); overflow: hidden;
+  animation: glance-in 200ms var(--ease) both;
+}
+.glance-head { display: flex; align-items: flex-start; gap: 10px; padding: 18px 14px 14px 24px; border-bottom: 1px solid var(--line); }
+.glance-head > div { flex: 1; min-width: 0; padding-top: 2px; }
+.glance-head h2 { font-size: 20px; font-weight: 700; overflow-wrap: anywhere; }
+.glance-head p { margin-top: 2px; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+.glance-body { padding: 22px 24px 30px; overflow-y: auto; overscroll-behavior: contain; }
+.glance-text { max-width: 72ch; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+@keyframes glance-in { from { opacity: 0; translate: 0 12px; } to { opacity: 1; translate: 0 0; } }
 @keyframes breathe { to { opacity: 0.55; } }
 
 /* ---------------------------------------------------------------- narrower screens */
@@ -355,6 +374,13 @@ code { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-siz
   .toolbar .search { flex-basis: 100%; }
   .toolbar .select-sm { flex: 1; }
 
+  .glance { padding: 0; }
+  .glance-panel { width: 100%; height: 100%; max-height: none; border: 0; border-radius: 0; }
+  .glance-head { padding: 12px 8px 12px 16px; flex-wrap: wrap; }
+  .glance-head > div { flex-basis: calc(100% - 56px); order: 1; }
+  .glance-head .icon-btn { order: 2; margin-left: auto; margin-top: -2px; }
+  .glance-head .btn-sm { order: 3; }
+  .glance-body { padding: 18px 16px calc(24px + env(safe-area-inset-bottom)); }
   .detail { inset: 0 0 var(--nav-h); }
   .side:has(~ main .detail) > :is(.logo, .sync) { visibility: hidden; }
   .detail-head { padding: 12px 8px 12px 16px; }

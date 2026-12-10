@@ -7,7 +7,9 @@ import { Applications } from './screens/Applications';
 import { Connect } from './screens/Connect';
 import { Dashboard } from './screens/Dashboard';
 import { Discoveries } from './screens/Discoveries';
+import { EmailGlance } from './EmailGlance';
 import { Icon, stamp, type IconName } from './ui';
+import type { Email } from './core';
 import { href, useData, useRoute } from './useData';
 import './App.css';
 
@@ -40,6 +42,7 @@ export default function App() {
   const [conn, setConn] = useState(getConnection);
   const [authMessage, setAuthMessage] = useState('');
   const [toast, setToast] = useState<Toast | null>(null);
+  const [reading, setReading] = useState<Email | null>(null);
   const notify = useCallback((text: string, undo?: () => void) => setToast({ text, undo, at: Date.now() }), []);
   const closeToast = useCallback(() => setToast(null), []);
   const onError = useCallback((e: ApiError) => {
@@ -65,7 +68,7 @@ export default function App() {
 
   useLayoutEffect(() => { window.scrollTo(0, 0); }, [page]); // a hash link keeps the old page's scroll
 
-  const desk: Desk | null = useMemo(() => (data ? { data, run, now, notify, lastSeen } : null), [data, run, now, notify, lastSeen]);
+  const desk: Desk | null = useMemo(() => (data ? { data, run, now, notify, lastSeen, openEmail: setReading } : null), [data, run, now, notify, lastSeen]);
   const digest = useMemo(() => (data ? JT.todayDigest(data, now) : null), [data, now]);
 
   if (!conn) {
@@ -117,6 +120,8 @@ export default function App() {
           </section>
         ) : <Loading />}
       </main>
+
+      {reading && data && <EmailGlance email={reading} account={data.account} onClose={() => setReading(null)} />}
 
       <div className="toast" role="region" aria-label="Notifications">
         <div className="sr-only" role="status">{toast && toast.text + (toast.undo ? ' Undo available.' : '')}</div>

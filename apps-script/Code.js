@@ -37,6 +37,7 @@ const ACTIONS_ = {
   createApplication: (b) => { createApplication_(b.fields, b.force); return load_(); },
   discovery: (b) => { discoveryAction_(b.id, b.op, b.linkTo); return load_(); },
   review: (b) => { reviewAction_(b); return load_(); },
+  readEmail: (b) => readEmail_(b.messageId),
   sync: () => { const summary = syncGmail(); return Object.assign(load_(), { syncSummary: summary }); }
 };
 
@@ -134,6 +135,16 @@ function load_() {
   const tab = (n) => readTab_(n).rows;
   return { apps: tab('Applications'), discs: tab('Discoveries'), emails: tab('Emails'), activity: tab('Activity').slice(-300).reverse(), settings: tab('Settings'),
     account: account_() };
+}
+
+/** One email's text, read from Gmail when asked and never saved. Only emails already in the Emails tab can be read: a leaked token then cannot browse the mailbox. */
+function readEmail_(id) {
+  id = String(id || '');
+  if (!readTab_('Emails').rows.some((e) => e.message_id === id)) throw fail_('not_found', 'That email is not in your sheet.');
+  let m;
+  try { m = Gmail.Users.Messages.get('me', id, { format: 'full' }); } catch (x) { throw fail_('not_found', 'Gmail could not open that email. It may have been deleted.'); }
+  const n = normalizeMessage_(m, m.threadId, account_());
+  return { email: { message_id: id, subject: n.subject, from: n.fromName ? n.fromName + ' <' + n.from + '>' : n.from, to: n.to, date: n.date, text: n.body.slice(0, 20000) || n.snippet } };
 }
 
 /** The mailbox this script reads. Saved at setup; looked up and kept the first time it is missing. */

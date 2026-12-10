@@ -29,6 +29,7 @@ export interface Edit {
 export type Action =
   | { action: 'load' }
   | { action: 'sync' }
+  | { action: 'readEmail'; messageId: string }
   | { action: 'updateApplications'; items: Edit[] }
   | { action: 'createApplication'; fields: Record<string, unknown>; force?: boolean }
   | { action: 'discovery'; id: string; op: 'save' | 'dismiss' | 'restore' | 'apply'; linkTo?: string }
@@ -38,11 +39,14 @@ export type Action =
 
 export type Result = Data & { syncSummary?: string };
 
+/** One email's text, read from Gmail when opened. */
+export interface EmailText { message_id: string; subject: string; from: string; to: string[]; date: string; text: string }
+
 const CHECK_URL = 'Could not reach your Job Desk script. Check the web-app URL and that its access is set to "Anyone".';
 
-export async function call(body: Action, conn = getConnection()): Promise<Result> {
+export async function call<T = Result>(body: Action, conn = getConnection()): Promise<T> {
   if (!conn) throw new ApiError('not_connected', 'Connect Job Desk to your Google Sheet first.');
-  if (MOCK) return (await import('./mockApi')).mockCall(body); // dead code in production builds
+  if (MOCK) return (await import('./mockApi')).mockCall(body) as Promise<T>; // dead code in production builds
   let res: Response;
   try {
     // text/plain keeps this a "simple" request: Apps Script cannot answer a CORS preflight.
@@ -50,8 +54,10 @@ export async function call(body: Action, conn = getConnection()): Promise<Result
   } catch {
     throw new ApiError('network', navigator.onLine ? CHECK_URL : 'You are offline. Changes were not saved.');
   }
-  let json: { ok: boolean; data?: Result; error?: string; message?: string };
+  let json: { ok: boolean; data?: T; error?: string; message?: string };
   try { json = await res.json(); } catch { throw new ApiError('bad_response', CHECK_URL); }
   if (!json.ok || !json.data) throw new ApiError(json.error || 'error', json.message || 'Something went wrong.');
   return json.data;
 }
+
+export const readEmail = (messageId: string) => call<{ email: EmailText }>({ action: 'readEmail', messageId }).then((r) => r.email);

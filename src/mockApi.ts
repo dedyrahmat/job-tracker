@@ -33,5 +33,5 @@ export async function mockCall(body: Action): Promise<Result> {
   await new Promise((r) => setTimeout(r, body.action === 'load' ? 250 : 450));
   const res = JSON.parse(backend.doPost({ postData: { contents: JSON.stringify({ ...body, token }) } }).text);
   if (!res.ok) throw Object.assign(new Error(res.message), { code: res.error });
-  return res.data as Result;
+  return res.data as Result; // readEmail answers with another shape; call() casts it back
 }

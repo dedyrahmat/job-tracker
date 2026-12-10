@@ -26,6 +26,17 @@ const gmsg = (id, threadId, subject, snippet, from, daysAgo = 0) => ({
   payload: { headers: [{ name: 'From', value: from }, { name: 'To', value: 'me@example.com' }, { name: 'Subject', value: subject }] }
 });
 
+test('reads one saved email on demand, and nothing else', () => {
+  const { post, rows } = boot();
+  const e = rows('Emails')[0];
+  const r = post({ action: 'readEmail', messageId: e.message_id });
+  assert.equal(r.ok, true, r.message);
+  assert.equal(r.data.email.subject, e.subject);
+  assert.ok(r.data.email.text.includes(e.snippet));
+  assert.equal(post({ action: 'readEmail', messageId: 'not_in_the_sheet' }).error, 'not_found');
+  assert.equal(post({ action: 'readEmail' }).error, 'not_found');
+});
+
 test('rejects a wrong token and unknown actions', () => {
   const { post } = boot();
   assert.equal(post({ token: 'nope', action: 'load' }).error, 'unauthorized');

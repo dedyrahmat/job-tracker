@@ -76,6 +76,6 @@ img, svg { display: block; }
 
 @media (prefers-reduced-motion: reduce) {
   /* colour changes stay; nothing moves or pulses */
-  .toast-box, .skeleton { animation: none !important; }
+  .toast-box, .skeleton, .glance-panel { animation: none !important; }
   .icon { transition: none !important; }
 }
