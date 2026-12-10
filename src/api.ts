@@ -20,10 +20,16 @@ export class ApiError extends Error {
   constructor(code: string, message: string) { super(message); this.code = code; }
 }
 
+/** One change to one application. restore is for Undo: it also puts back who set the status and when. */
+export interface Edit {
+  id: string; changes: Record<string, unknown>;
+  restore?: { manual_fields: string[]; status_source: string; last_status_update: string; review_reason: string };
+}
+
 export type Action =
   | { action: 'load' }
   | { action: 'sync' }
-  | { action: 'updateApplication'; id: string; changes: Record<string, unknown> }
+  | { action: 'updateApplications'; items: Edit[] }
   | { action: 'createApplication'; fields: Record<string, unknown>; force?: boolean }
   | { action: 'discovery'; id: string; op: 'save' | 'dismiss' | 'restore' | 'apply'; linkTo?: string }
   | { action: 'review'; op: 'clear' | 'stillActive'; appId: string }

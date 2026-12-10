@@ -32,7 +32,8 @@ function doPost(e) {
 
 const ACTIONS_ = {
   load: () => load_(),
-  updateApplication: (b) => { updateApplication_(b.id, b.changes); return load_(); },
+  updateApplication: (b) => { updateApplications_([b]); return load_(); },
+  updateApplications: (b) => { updateApplications_(b.items); return load_(); },
   createApplication: (b) => { createApplication_(b.fields, b.force); return load_(); },
   discovery: (b) => { discoveryAction_(b.id, b.op, b.linkTo); return load_(); },
   review: (b) => { reviewAction_(b); return load_(); },
@@ -163,26 +164,43 @@ function cleanChanges_(changes) {
   return out;
 }
 
-/* Manual edits win: every edited field joins manual_fields, so email sync never overwrites it. */
-function updateApplication_(id, rawChanges) {
-  const changes = cleanChanges_(rawChanges);
+/* Manual edits win: every edited field joins manual_fields, so email sync never overwrites it.
+   items: [{ id, changes, restore? }]. restore is sent by Undo and puts back who set the status and when. */
+function updateApplications_(items) {
+  if (!Array.isArray(items) || !items.length || items.length > 200) throw fail_('bad_request', 'Nothing to save.');
+  const clean = items.map((x) => ({ id: x.id, changes: cleanChanges_(x.changes), restore: x.restore }));
   withLock_(() => {
-    const t = readTab_('Applications'), app = findRow_(t, id), now = nowISO_();
-    if ('status' in changes && !('stage' in changes)) changes.stage = JT.defaultStageFor(changes.status, app.stage);
-    const keys = Object.keys(changes);
-    const mf = JT.parseJSON(app.manual_fields, []);
-    keys.forEach((k) => { if (mf.indexOf(k) < 0) mf.push(k); });
-    const patch = Object.assign({}, changes, { manual_fields: mf, updated_at: now });
-    const statusChanged = ('status' in changes && changes.status !== app.status) || ('stage' in changes && changes.stage !== app.stage);
-    if (statusChanged) { patch.status_source = 'manual'; patch.last_status_update = now; }
-    const before = { status: app.status, stage: app.stage, company: app.company };
-    patchRow_(t, id, patch);
-    const acts = [activity_('application_edited', 'manual', 'application', id, (before.company || 'Application') + ': edited ' + keys.join(', '), { fields: keys })];
-    if (statusChanged) acts.push(activity_('status_changed', 'manual', 'application', id,
-      before.company + ': ' + before.status + ' to ' + (changes.status || before.status) + (changes.stage ? ' (' + changes.stage + ')' : ''),
-      { from: before.status, to: changes.status || before.status, stage: changes.stage || before.stage }));
+    const t = readTab_('Applications'), acts = [];
+    clean.forEach((x) => findRow_(t, x.id)); // all or nothing: a missing row stops the batch before any write
+    clean.forEach((x) => updateRow_(t, x, acts));
     appendRows_(readTab_('Activity'), acts);
   });
+}
+
+function updateRow_(t, item, acts) {
+  const id = item.id, changes = item.changes, app = findRow_(t, id), now = nowISO_();
+  if ('status' in changes && !('stage' in changes)) changes.stage = JT.defaultStageFor(changes.status, app.stage);
+  const keys = Object.keys(changes);
+  const mf = JT.parseJSON(app.manual_fields, []);
+  keys.forEach((k) => { if (mf.indexOf(k) < 0) mf.push(k); });
+  const patch = Object.assign({}, changes, { manual_fields: mf, updated_at: now });
+  const statusChanged = ('status' in changes && changes.status !== app.status) || ('stage' in changes && changes.stage !== app.stage);
+  if (statusChanged) { patch.status_source = 'manual'; patch.last_status_update = now; patch.needs_review = false; patch.review_reason = ''; }
+  const r = item.restore;
+  if (r) {
+    patch.manual_fields = (Array.isArray(r.manual_fields) ? r.manual_fields : []).filter((k) => JT.SCHEMA.Applications.indexOf(k) >= 0);
+    patch.status_source = r.status_source === 'manual' ? 'manual' : 'auto';
+    if (JT.parseDate(r.last_status_update)) patch.last_status_update = String(r.last_status_update).slice(0, 40);
+    patch.review_reason = String(r.review_reason || '').slice(0, 300);
+    patch.needs_review = !!patch.review_reason;
+  }
+  const before = { status: app.status, stage: app.stage, company: app.company };
+  patchRow_(t, id, patch);
+  // a status change gets its own row below
+  if (keys.some((k) => k !== 'status' && k !== 'stage')) acts.push(activity_('application_edited', 'manual', 'application', id, (before.company || 'Application') + ': edited ' + keys.join(', '), { fields: keys }));
+  if (statusChanged) acts.push(activity_('status_changed', 'manual', 'application', id,
+    before.company + ': ' + before.status + ' to ' + (changes.status || before.status) + (changes.stage ? ' (' + changes.stage + ')' : ''),
+    { from: before.status, to: changes.status || before.status, stage: changes.stage || before.stage }));
 }
 
 function createApplication_(rawFields, force) {
@@ -238,7 +256,7 @@ function reviewAction_(b) {
     if (b.op === 'clear' || b.op === 'stillActive') {
       const apps = readTab_('Applications'), app = findRow_(apps, b.appId);
       const patch = { needs_review: false, review_reason: '', updated_at: now };
-      if (b.op === 'stillActive') patch.last_status_update = now; // restarts the 30-day silence clock
+      if (b.op === 'stillActive') patch.last_status_update = now; // restarts the silence clock
       patchRow_(apps, app.id, patch);
       acts.push(activity_(b.op === 'clear' ? 'review_cleared' : 'confirmed_active', 'manual', 'application', app.id,
         app.company + (b.op === 'clear' ? ': review cleared' : ': confirmed still active')));
@@ -278,29 +296,31 @@ function syncGmail() {
   withLock_(() => setSettings_({ sync_lock: JSON.stringify({ at: new Date().toISOString(), by: 'script' }) }));
   try {
     // 1. Fetch and classify outside the lock, so the page can still save edits meanwhile.
-    const lastAt = JT.parseDate(get('last_sync_at'));
-    const query = JT.buildGmailQuery({ after: JT.gmailAfter(lastAt || new Date(), lastAt ? 2 : 30) });
+    // sync_cursor is set when the last run hit the time limit: how far it got.
+    const since = get('sync_cursor') || get('last_sync_at'), sinceAt = JT.parseDate(since);
+    const query = JT.buildGmailQuery({ after: JT.gmailAfter(sinceAt || new Date(), sinceAt ? 2 : 30) });
     const known = {};
     readTab_('Emails').rows.forEach((e) => { known[e.message_id] = 1; });
     const me = PropertiesService.getScriptProperties().getProperty('GMAIL_ADDRESS') || '';
-    const found = [];
-    let pageToken = '', pages = 0, partial = false;
+    const found = [], threadIds = [];
+    let pageToken = '', partial = false, cursor = since;
     do {
-      const res = Gmail.Users.Threads.list('me', pageToken ? { q: query, maxResults: 50, pageToken: pageToken } : { q: query, maxResults: 50 });
-      (res.threads || []).forEach((th) => {
-        if (partial || Date.now() - started > SYNC_BUDGET_MS) { partial = true; return; }
-        const full = Gmail.Users.Threads.get('me', th.id, { format: 'full' });
-        (full.messages || []).forEach((m) => {
-          if (known[m.id]) return;
-          const e = JT.enrichMessage(normalizeMessage_(m, th.id, me));
-          if (e) found.push(e);
-          known[m.id] = 1;
-        });
-      });
+      const res = Gmail.Users.Threads.list('me', pageToken ? { q: query, maxResults: 500, pageToken: pageToken } : { q: query, maxResults: 500 });
+      (res.threads || []).forEach((th) => threadIds.push(th.id));
       pageToken = res.nextPageToken || '';
-      pages++;
-    } while (pageToken && pages < 20 && !partial);
-    if (pageToken) partial = true;
+    } while (pageToken);
+    // Gmail lists newest first. Work oldest first, so a run that hits the time limit resumes where it stopped and skips nothing.
+    for (const id of threadIds.reverse()) {
+      if (Date.now() - started > SYNC_BUDGET_MS) { partial = true; break; }
+      const messages = Gmail.Users.Threads.get('me', id, { format: 'full' }).messages || [];
+      messages.forEach((m) => {
+        if (known[m.id]) return;
+        const e = JT.enrichMessage(normalizeMessage_(m, id, me));
+        if (e) found.push(e);
+        known[m.id] = 1;
+      });
+      if (messages.length) cursor = JT.toISO(new Date(Number(messages[messages.length - 1].internalDate)));
+    }
     found.sort((a, b) => a.date.localeCompare(b.date));
 
     // 2. Apply inside the lock, on freshly read tabs: a manual edit made during the fetch is seen and kept.
@@ -319,12 +339,19 @@ function syncGmail() {
         patchRow_(discs, d.id, { status: 'Expired', updated_at: now });
         out.activity.push(activity_('discovery_expired', 'auto', 'discovery', d.id, 'Expired (deadline ' + d.deadline + '): ' + d.company + ' · ' + d.title, { deadline: d.deadline }));
       });
+      // Silence only counts once every email has been read.
+      const ghosts = partial ? [] : JT.ghostCandidates(apps.rows, new Date()).slice(0, 50);
+      ghosts.forEach((a) => {
+        out.activity.push(activity_('status_changed', 'auto', 'application', a.id, a.company + ': ' + a.status + ' to No Response / Ghosted',
+          { from: a.status, to: 'No Response / Ghosted', from_stage: a.stage, silent_days: JT.GHOST_DAYS }));
+        patchRow_(apps, a.id, JT.ghostPatch(a, now));
+      });
       const text = out.newApps.length + ' new, ' + Object.keys(out.patches).length + ' updated, ' + fresh.length + (fresh.length === 1 ? ' email' : ' emails') +
-        (expired.length ? ', ' + expired.length + ' expired' : '') + (partial ? ' (partial)' : '');
+        (expired.length ? ', ' + expired.length + ' expired' : '') + (ghosts.length ? ', ' + ghosts.length + ' ghosted' : '') + (partial ? ' (partial)' : '') + (unreadableParts_ ? ', ' + unreadableParts_ + ' unreadable' : '');
       out.activity.push(activity_('sync_completed', 'gmail', 'sync', '', 'Gmail sync finished: ' + text, { seconds: Math.round((Date.now() - started) / 1000) }));
       appendRows_(emails, out.emailRows);
       appendRows_(activity, out.activity);
-      setSettings_({ last_sync_summary: text, last_sync_error: '', last_sync_status: partial ? 'partial' : 'ok', last_sync_at: nowISO_(), sync_lock: '' });
+      setSettings_({ last_sync_summary: text, last_sync_error: '', last_sync_status: partial ? 'partial' : 'ok', last_sync_at: nowISO_(), sync_cursor: partial ? cursor : '', sync_lock: '' });
       return text;
     });
     return summary;
@@ -341,13 +368,17 @@ function syncGmail() {
 }
 
 /* The whole email as text: every text/plain part, or the HTML parts stripped when there is no plain text. */
+let unreadableParts_ = 0; // per run; shown in the sync result
 function bodyText_(part) {
   const plain = [], html = [];
   (function walk(p) {
     if (!p) return;
-    if (p.body && p.body.data && /^text\/(plain|html)/.test(p.mimeType || '')) {
-      const text = Utilities.newBlob(Utilities.base64DecodeWebSafe(p.body.data)).getDataAsString('UTF-8');
-      (p.mimeType === 'text/plain' ? plain : html).push(text);
+    if (p.body && p.body.data && !p.filename && /^text\/(plain|html)/.test(p.mimeType || '')) {
+      try { // one unreadable part must not stop the whole sync
+        // Apps Script's Gmail service already decodes base64: data arrives as bytes, not as the REST API's string.
+        const bytes = typeof p.body.data === 'string' ? Utilities.base64DecodeWebSafe(p.body.data) : p.body.data;
+        (p.mimeType === 'text/plain' ? plain : html).push(Utilities.newBlob(bytes).getDataAsString('UTF-8'));
+      } catch (x) { unreadableParts_++; console.warn('Skipped an unreadable email part: ' + x); }
     }
     (p.parts || []).forEach(walk);
   })(part);

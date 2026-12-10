@@ -99,20 +99,37 @@ test('matchDiscovery needs a similar title unless the company has one open disco
   assert.equal(L.matchDiscovery([{ id: 'd4', company: 'Acme', title: 'Frontend Engineer', status: 'Dismissed' }], { company: 'Acme', title: 'Frontend Engineer' }), null);
 });
 
-test('ghostCandidates flags open applications silent for more than 30 days', () => {
+test('ghostCandidates flags active applications silent for more than 60 days', () => {
   const at = (d) => L.toISO(new Date(NOW.getTime() - d * 86400000));
   const a = (id, d, extra) => Object.assign({ id, status: 'Active', archived: 'FALSE', applied_at: at(d), last_email_at: '', last_status_update: '' }, extra);
-  const ids = L.ghostCandidates([a('old', 31), a('fresh', 29), a('arch', 40, { archived: 'TRUE' }), a('rej', 40, { status: 'Rejected' }),
-    a('replied', 40, { last_email_at: at(3) }), a('hold', 45, { status: 'On Hold' })], NOW).map((x) => x.id);
-  assert.deepEqual(ids, ['old', 'hold']);
+  const ids = L.ghostCandidates([a('old', 61), a('fresh', 59), a('arch', 70, { archived: 'TRUE' }), a('rej', 70, { status: 'Rejected' }),
+    a('replied', 70, { last_email_at: at(3) }), a('hold', 70, { status: 'On Hold' })], NOW).map((x) => x.id);
+  assert.deepEqual(ids, ['old']);
+});
+
+test('a reply reopens an automatically ghosted application, not one ghosted by hand', () => {
+  const reject = { kind: 'rejection', confidence: 'high', date: L.toISO(NOW), message_id: 'x', thread_id: 't', direction: 'in', from: 'hr@acme.example', subject: '', company: 'Acme' };
+  const base = { id: 'a1', company: 'Acme', status: 'Active', stage: 'Applied', status_source: 'manual', manual_fields: '["status","stage","notes"]', milestones: '[]', gmail_threads: '["t"]' };
+  const ghosted = Object.assign({}, base, L.ghostPatch(base, L.toISO(NOW)));
+  assert.deepEqual(ghosted.manual_fields, ['notes']);
+  assert.equal(L.reduceEmails([ghosted], [reject], {}).patches.a1.status, 'Rejected');
+  const byHand = Object.assign({}, base, { status: 'No Response / Ghosted', stage: 'No Response / Ghosted' });
+  assert.equal(L.reduceEmails([byHand], [reject], {}).patches.a1.status, undefined);
+});
+
+test('email updates a job added from Discoveries until its status is edited', () => {
+  const m = { kind: 'interview', confidence: 'high', date: L.toISO(NOW) };
+  const a = Object.assign(L.applicationFromDiscovery({ id: 'd1', company: 'Acme', title: 'Engineer' }, L.toISO(NOW)), { manual_fields: '["notes"]' });
+  assert.equal(L.planEmailEffect(a, m).patch.status, 'Interviewing');
+  assert.equal(L.planEmailEffect(Object.assign(a, { manual_fields: '["status"]' }), m).patch.status, undefined);
 });
 
 test('todayDigest sorts the demo data into sections', () => {
   const f = makeFixtures(NOW);
   const d = L.todayDigest(f, NOW);
-  assert.deepEqual(d.reviewApps.map((a) => a.id), ['app_demo12']);
-  assert.deepEqual(d.reviewEmails.map((e) => e.message_id), ['m10']);
-  assert.deepEqual(d.ghosts.map((a) => a.id).sort(), ['app_demo06', 'app_demo07']);
+  assert.deepEqual(d.reviewApps.map((a) => a.id), ['app_demo04'], 'a missing job title alone needs no decision');
+  assert.deepEqual(d.reviewEmails.map((e) => e.message_id), ['m10', 'm11']);
+  assert.equal(L.suggestedStatus(d.reviewApps[0].review_reason), 'Rejected');
   assert.deepEqual(d.inMotion.map((a) => a.id), ['app_demo01', 'app_demo02', 'app_demo03']);
   assert.deepEqual(d.newDiscoveries.map((x) => x.id), ['disc_demo02', 'disc_demo03']);
   assert.ok(d.upcoming.length >= 2);
@@ -148,5 +165,5 @@ test('the whole body decides, not just the snippet', () => {
 });
 
 test('htmlToText strips markup and styles', () => {
-  assert.equal(L.htmlToText('<style>p{color:red}</style><p>Hello&nbsp;<b>there</b></p><p>Bye</p>'), 'Hello there Bye');
+  assert.equal(L.htmlToText('<style>p{color:red}</style><p>Hello&nbsp;<b>there</b></p><p>Bye</p>'), 'Hello there\nBye');
 });

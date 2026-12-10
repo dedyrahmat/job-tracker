@@ -36,10 +36,10 @@ export function makeFixtures(now = new Date()) {
       first_response_at: ago(4), milestones: ['response', 'assessment'], next_action: 'Finish the take-home before the deadline',
       events: [{ type: 'deadline', title: 'Take-home due', deadline: ahead(4) }], gmail_threads: ['thr_a1'], source: 'Gmail · SmartRecruiters' }),
     app({ id: 'app_demo04', company: 'Tidewater Games', title: 'Frontend Engineer', location: 'Remote', work_arrangement: 'Remote',
-      applied_at: ago(9), last_email_at: ago(9), gmail_threads: ['thr_t1'], source: 'Gmail · Lever', follow_up_date: ago(0).slice(0, 10) }),
+      needs_review: true, review_reason: 'Email looks like "rejection" but is not clear enough to change the status automatically.', applied_at: ago(9), last_email_at: ago(9), gmail_threads: ['thr_t1'], source: 'Gmail · Lever', follow_up_date: ago(0).slice(0, 10) }),
     app({ id: 'app_demo05', company: 'Lumen Freight', title: 'Web Developer', applied_at: ago(5), stage: 'Applied', source: 'Job discovery',
       discovery_id: 'disc_demo01', created_by: 'manual', status_source: 'manual', location: 'Remote', work_arrangement: 'Remote' }),
-    app({ id: 'app_demo06', company: 'Orbital Foods', title: 'Frontend Developer', applied_at: ago(44), last_email_at: ago(44),
+    app({ id: 'app_demo06', company: 'Orbital Foods', title: 'Frontend Developer', applied_at: ago(64), last_email_at: ago(64),
       gmail_threads: ['thr_o1'], source: 'Gmail · Workable', location: 'Remote', work_arrangement: 'Remote' }),
     app({ id: 'app_demo07', company: 'Konsorsium Teknologi Pembayaran Nusantara International', title: 'Senior Front-End Web Engineer (React, Design Systems)',
       applied_at: ago(37), last_email_at: ago(37), gmail_threads: ['thr_kt1'], source: 'Gmail · sent', stage: 'Applied', location: 'On-site', work_arrangement: 'On-site' }),
@@ -97,7 +97,9 @@ export function makeFixtures(now = new Date()) {
     mail('m07', 'app_demo08', ago(12), 'rejection', 'Your application to Quill & Co', 'Unfortunately, we have decided not to move forward with your application.', 'jobs@quill.example', { thread_id: 'thr_q1' }),
     mail('m08', 'app_demo09', ago(6), 'rejection', 'Update on your application', 'We regret to inform you that we will not be moving forward.', 'no-reply@brightline.example', { thread_id: 'thr_b1' }),
     mail('m09', 'app_demo12', ago(2), 'confirmation', 'We have received your application!', 'Thanks for your interest in Copperleaf.', 'no-reply@teamtailor.example', { thread_id: 'thr_c1', review: true }),
-    mail('m10', '', ago(1, 5), 'interview', 'Quick chat about a frontend role?', 'Hi, I came across your profile and would love to schedule a call with you.', 'sam@mosaic-talent.example', { review: true, confidence: 'medium', company_guess: 'Mosaic Talent' })
+    mail('m10', '', ago(1, 5), 'interview', 'Quick chat about a frontend role?', 'Hi, I came across your profile and would love to schedule a call with you.', 'sam@mosaic-talent.example', { review: true, confidence: 'medium', company_guess: 'Mosaic Talent' }),
+    mail('m11', '', ago(0, 20), 'interview', 'Availability for a call next week', 'Could you share a few times for a first conversation about the Web Developer role?', 'people@lumen.example', { review: true, confidence: 'medium', company_guess: 'Lumen Freight' }),
+    mail('m12', 'app_demo04', ago(0, 9), 'rejection', 'About your Tidewater Games application', 'Thank you for your time. We have moved to the next stage with other people for now.', 'jobs@tidewater.example', { thread_id: 'thr_t1', review: true, confidence: 'medium' })
   ];
 
   const act = (id, ts, type, source, ref_id, summary, detail) => ({ id, ts, type, source, ref_type: 'application', ref_id, summary, detail: JSON.stringify(detail || {}) });

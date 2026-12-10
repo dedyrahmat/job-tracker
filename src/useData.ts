@@ -23,19 +23,26 @@ export function useData(connected: boolean, onError: (e: ApiError) => void) {
   const [pending, setPending] = useState(0);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const server = useRef<Result | null>(null);
+  const guesses = useRef<((d: Data) => Partial<Data>)[]>([]);
   const loadedAt = useRef(0);
   const errorRef = useRef(onError);
   useEffect(() => { errorRef.current = onError; }, [onError]);
 
+  /** What the sheet says, plus every change still on its way to it. */
+  const show = useCallback(() => {
+    setData(server.current && guesses.current.reduce<Result>((d, f) => ({ ...d, ...f(d) }), server.current));
+  }, []);
+
   const run: Run = useCallback((action, opts = {}) => {
     const { optimistic, local } = opts;
-    if (optimistic) setData((d) => (d ? { ...d, ...optimistic(d) } : d));
+    if (optimistic) { guesses.current.push(optimistic); show(); }
     setPending((n) => n + 1);
+    const settle = () => { guesses.current = guesses.current.filter((f) => f !== optimistic); show(); };
     const p = queue.current.then(() => call(action)).then(
-      (res) => { server.current = res; loadedAt.current = Date.now(); setData(res); setLoadError(null); return res; },
+      (res) => { server.current = res; loadedAt.current = Date.now(); settle(); setLoadError(null); return res; },
       (e: unknown) => {
         const err = toApiError(e);
-        if (optimistic) setData(server.current); // undo the guess
+        settle(); // drop the guess
         if (err.code === 'unauthorized') errorRef.current(err);
         else if (action.action === 'load' && !server.current) setLoadError(err);
         else if (!local) errorRef.current(err);
@@ -44,7 +51,7 @@ export function useData(connected: boolean, onError: (e: ApiError) => void) {
     ).finally(() => setPending((n) => n - 1));
     queue.current = p;
     return p;
-  }, []);
+  }, [show]);
 
   useEffect(() => {
     if (!connected) return;
@@ -59,13 +66,13 @@ export function useData(connected: boolean, onError: (e: ApiError) => void) {
   return { data, loadError, busy: pending > 0, run, retry: () => { setLoadError(null); run({ action: 'load' }); } };
 }
 
-// ------------------------------------------------------------------ hash routes: #/today, #/applications/app_x, #/applications?status=Offer
+// ------------------------------------------------------------------ hash routes: #/dashboard, #/applications/app_x, #/applications?status=Offer
 export interface Route { parts: string[]; query: URLSearchParams }
 
 function parse(hash: string): Route {
   const [path, q = ''] = hash.replace(/^#\/?/, '').split('?');
   const parts = path.split('/').filter(Boolean).map(decodeURIComponent);
-  return { parts: parts.length ? parts : ['today'], query: new URLSearchParams(q) };
+  return { parts: parts.length ? parts : ['dashboard'], query: new URLSearchParams(q) };
 }
 
 export function useRoute(): Route {

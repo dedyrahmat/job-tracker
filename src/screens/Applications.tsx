@@ -1,203 +1,154 @@
-import { useMemo, useState, type DragEvent } from 'react';
+import { useMemo, useState } from 'react';
 import { JT, type App } from '../core';
-import { useDesk } from '../desk';
-import { daysSince, dayLabel, Icon, pct, Status, StatusMark, shortStatus } from '../ui';
-import { go, href, type Route } from '../useData';
+import { GHOSTED, isOpen, useChange, useDesk } from '../desk';
+import { ago, dayLabel, Icon, plural, shortStatus, StatusSelect } from '../ui';
+import { href, type Route } from '../useData';
 import { AppDetail, NewApplication } from './AppDetail';
 
-const PERIODS = [{ v: '30', l: 'Last 30 days' }, { v: '90', l: 'Last 90 days' }, { v: '0', l: 'All time' }];
+const ALWAYS = ['Active', 'Interviewing', 'Rejected', GHOSTED];
+
+function inTab(a: App, tab: string) {
+  if (tab === 'Archived') return JT.parseBool(a.archived);
+  return !JT.parseBool(a.archived) && (tab === 'All' || (tab === 'Open' ? isOpen(a) : a.status === tab));
+}
 
 export function Applications({ route }: { route: Route }) {
-  const { data, now } = useDesk();
+  const { data } = useDesk();
   const id = route.parts[1];
-  const status = route.query.get('status') || '';
-  const view = route.query.get('view') === 'table' ? 'table' : 'board';
+  const tab = route.query.get('status') || 'Open';
+  const query = { status: tab === 'Open' ? '' : tab };
+  const back = href('applications', query);
   const [q, setQ] = useState('');
   const [arrangement, setArrangement] = useState('');
-  const [archived, setArchived] = useState('');
-  const [sort, setSort] = useState('updated');
-  const [period, setPeriod] = useState('90');
+  const [sort, setSort] = useState('newest');
 
-  const nav = (next: { view: string }) => go('applications', { status, view: next.view === 'table' ? 'table' : '' });
-  const listQuery = { status, view: view === 'table' ? 'table' : '' };
-
-  const list = useMemo(
-    () => JT.sortApps(JT.filterApps(data.apps, { q, arrangement, archived, status }), sort),
-    [data.apps, q, arrangement, archived, status, sort],
+  const found = useMemo(
+    () => JT.sortApps(JT.filterApps(data.apps, { q, arrangement, archived: 'include' }), sort),
+    [data.apps, q, arrangement, sort],
   );
-  const counts = JT.pipelineCounts(data.apps);
-  const m = JT.computeMetrics(data.apps, Number(period), now);
-  const open = id === 'new' ? null : id ? data.apps.find((a) => a.id === id) : null;
+  const list = found.filter((a) => inTab(a, tab));
+  const size = (t: string) => data.apps.filter((a) => inTab(a, t)).length;
+  const tabs = ['Open', ...JT.PRIMARY.filter((s) => ALWAYS.includes(s) || size(s) > 0), 'All', ...(size('Archived') || tab === 'Archived' ? ['Archived'] : [])];
+  const open = id && id !== 'new' ? data.apps.find((a) => a.id === id) : null;
+  const elsewhere = found.filter((a) => inTab(a, 'All')).length;
 
   return (
     <div className={'apps' + (id ? ' has-detail' : '')}>
       <div className="apps-main">
-        <div className="toolbar" role="search">
-          <label className="search">
-            <Icon name="search" size={16} />
-            <span className="sr-only">Search applications</span>
-            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Company, role, tag" />
-          </label>
-          <label className="field-inline">
-            <span>Setup</span>
-            <select value={arrangement} onChange={(e) => setArrangement(e.target.value)}>
-              <option value="">Any</option>
-              {JT.ARRANGEMENTS.map((a) => <option key={a}>{a}</option>)}
-            </select>
-          </label>
-          <label className="field-inline">
-            <span>Archived</span>
-            <select value={archived} onChange={(e) => setArchived(e.target.value)}>
-              <option value="">Hidden</option><option value="include">Shown</option><option value="only">Only</option>
-            </select>
-          </label>
-          {view === 'table' && (
-            <label className="field-inline">
-              <span>Sort</span>
-              <select value={sort} onChange={(e) => setSort(e.target.value)}>
-                <option value="updated">Last change</option><option value="newest">Newest</option>
-                <option value="oldest">Oldest</option><option value="company">Company</option>
-              </select>
-            </label>
-          )}
-          <div className="seg" role="group" aria-label="View">
-            <button aria-pressed={view === 'board'} onClick={() => nav({ view: 'board' })}><Icon name="board" size={16} />Board</button>
-            <button aria-pressed={view === 'table'} onClick={() => nav({ view: 'table' })}><Icon name="table" size={16} />Table</button>
-          </div>
-          <a className="btn btn-primary add" href={href('applications/new', listQuery)}><Icon name="plus" size={16} />Add application</a>
+        <div className="page-head">
+          <h1>Applications</h1>
+          <a className="btn btn-primary" href={href('applications/new', query)}><Icon name="plus" size={16} />Add application</a>
         </div>
 
-        <nav className="legend legend-filter" aria-label="Filter by status">
-          <a href={href('applications', { view: listQuery.view })} aria-current={!status ? 'true' : undefined} className="legend-cell">
-            <em>{JT.filterApps(data.apps, {}).length}</em><span className="status">All</span>
-          </a>
-          {counts.filter((c) => c.count > 0 || JT.OPEN_STATUSES.includes(c.status)).map((c) => (
-            <a key={c.status} href={href('applications', { status: c.status === status ? '' : c.status, view: listQuery.view })}
-              aria-current={c.status === status ? 'true' : undefined} className="legend-cell">
-              <em>{c.count}</em><Status status={c.status} />
+        <nav className="chips" aria-label="Filter by status">
+          {tabs.map((t) => (
+            <a key={t} className="chip" href={href('applications', { status: t === 'Open' ? '' : t })} aria-current={t === tab ? 'true' : undefined}>
+              {shortStatus(t)}<em>{size(t)}</em>
             </a>
           ))}
         </nav>
 
-        {view === 'board' ? <Board apps={list} only={status} query={listQuery} /> : <Table apps={list} query={listQuery} />}
+        <div className="toolbar" role="search">
+          <label className="search">
+            <Icon name="search" size={16} />
+            <span className="sr-only">Search applications</span>
+            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search company, role or tag" />
+          </label>
+          <select className="select-sm" value={arrangement} onChange={(e) => setArrangement(e.target.value)} aria-label="Work setup">
+            <option value="">Any setup</option>
+            {JT.ARRANGEMENTS.map((a) => <option key={a}>{a}</option>)}
+          </select>
+          <select className="select-sm" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort by">
+            <option value="newest">Newest first</option><option value="oldest">Oldest first</option>
+            <option value="updated">Last change</option><option value="company">Company A to Z</option>
+          </select>
+        </div>
 
-        <section className="metrics" aria-labelledby="metrics-title">
-          <div className="metrics-head">
-            <h2 id="metrics-title">How the search is going</h2>
-            <select value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="Period">
-              {PERIODS.map((p) => <option key={p.v} value={p.v}>{p.l}</option>)}
-            </select>
+        {list.length > 0 ? <List apps={list} archived={tab === 'Archived'} query={query} openId={open?.id} /> : (
+          <div className="card blank">
+            {q || arrangement ? <>
+              <h2>No match in {shortStatus(tab)}</h2>
+              <div className="actions">
+                {elsewhere > 0 && tab !== 'All' && <a className="btn" href={href('applications', { status: 'All' })}>See {plural(elsewhere, 'match', 'matches')} in All</a>}
+                <button className="btn" onClick={() => { setQ(''); setArrangement(''); }}>Clear the search</button>
+              </div>
+            </> : <>
+              <h2>No applications here</h2>
+              <p>{data.apps.length ? 'Choose another status above.' : 'Applications appear on their own when a confirmation email arrives. You can also add one yourself.'}</p>
+            </>}
           </div>
-          <dl className="counts">
-            <div><dt>Applied</dt><dd>{m.total}</dd></div>
-            <div><dt>Per week</dt><dd>{m.perWeek == null ? '–' : m.perWeek.toFixed(1)}</dd></div>
-            <div><dt>Got a reply</dt><dd>{pct(m.responseRate)}</dd></div>
-            <div><dt>Reached interview</dt><dd>{pct(m.interviewRate)}</dd></div>
-            <div><dt>Days to first reply</dt><dd>{m.medianDaysToResponse == null ? '–' : Math.round(m.medianDaysToResponse)}</dd></div>
-            <div><dt>Offers</dt><dd>{m.offers}</dd></div>
-          </dl>
-        </section>
+        )}
       </div>
 
-      {id === 'new' && <NewApplication backTo={href('applications', listQuery)} />}
+      {id === 'new' && <NewApplication backTo={back} />}
       {id && id !== 'new' && (open
-        ? <AppDetail key={open.id} app={open} backTo={href('applications', listQuery)} />
-        : <aside className="detail"><p className="empty">That application is not in the sheet any more. <a href={href('applications', listQuery)}>Back to the list</a></p></aside>)}
+        ? <AppDetail key={open.id} app={open} backTo={back} edit={route.query.get('edit') || ''} />
+        : <aside className="detail"><p className="empty">That application is not in the sheet any more. <a href={back}>Back to the list</a></p></aside>)}
     </div>
   );
 }
 
-function Board({ apps, only, query }: { apps: App[]; only: string; query: Record<string, string> }) {
-  const { data, run, now, notify } = useDesk();
-  const [dragId, setDragId] = useState('');
-  const [over, setOver] = useState('');
-  const [flipped, setFlipped] = useState('');
-  const columns = only ? [only] : JT.PRIMARY;
-
-  function drop(e: DragEvent, status: string) {
-    e.preventDefault();
-    const id = e.dataTransfer.getData('text/plain') || dragId;
-    setOver(''); setDragId('');
-    const app = data.apps.find((a) => a.id === id);
-    if (!app || app.status === status) return;
-    setFlipped(id);
-    const stage = JT.defaultStageFor(status, app.stage);
-    run({ action: 'updateApplication', id, changes: { status, stage } }, {
-      optimistic: (d) => ({ apps: d.apps.map((a) => (a.id === id ? { ...a, status, stage, status_source: 'manual' } : a)) }),
-    }).then((res) => { if (!(res instanceof Error)) notify(`${app.company} moved to ${shortStatus(status)}.`); });
-  }
-
-  return (
-    <div className="board" aria-label="Applications by status">
-      {columns.map((status) => {
-        const cards = apps.filter((a) => a.status === status);
-        return (
-          <section key={status} className={'col' + (over === status ? ' over' : '')} aria-label={shortStatus(status)}
-            onDragOver={(e) => { if (dragId) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (over !== status) setOver(status); } }}
-            onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(''); }}
-            onDrop={(e) => drop(e, status)}>
-            <h2 className="col-head"><StatusMark status={status} /><span>{shortStatus(status)}</span><em>{cards.length}</em></h2>
-            <div className="col-body">
-              {cards.length === 0 && <p className="col-empty">{dragId ? 'Drop here' : 'None'}</p>}
-              {cards.map((a) => {
-                const quiet = daysSince(JT.lastActivityAt(a), now);
-                const next = JT.upcomingEvents([a], now, 1)[0];
-                return (
-                  <a key={a.id} href={href('applications/' + a.id, query)} className={'card' + (dragId === a.id ? ' dragging' : '')} draggable
-                    onDragStart={(e) => { e.dataTransfer.setData('text/plain', a.id); e.dataTransfer.effectAllowed = 'move'; setDragId(a.id); }}
-                    onDragEnd={() => { setDragId(''); setOver(''); }}>
-                    <b>{a.company}</b>
-                    {a.title && <span className="card-role">{a.title}</span>}
-                    <span className="card-foot">
-                      <Status status={a.status} flap={flipped === a.id} />
-                      <span className="card-meta">
-                        {next ? `${next.event.title} ${dayLabel(next.when, now)}` : quiet === 0 ? 'Updated today' : quiet != null ? `${quiet}d since last word` : ''}
-                      </span>
-                    </span>
-                    {(JT.parseBool(a.needs_review) || JT.parseBool(a.archived)) && (
-                      <span className="card-flags">
-                        {JT.parseBool(a.needs_review) && <span className="flag flag-review">Needs review</span>}
-                        {JT.parseBool(a.archived) && <span className="flag">Archived</span>}
-                      </span>
-                    )}
-                  </a>
-                );
-              })}
-            </div>
-          </section>
-        );
-      })}
-    </div>
-  );
-}
-
-function Table({ apps, query }: { apps: App[]; query: Record<string, string> }) {
+function List({ apps, archived, query, openId }: { apps: App[]; archived: boolean; query: Record<string, string>; openId?: string }) {
   const { now } = useDesk();
-  if (!apps.length) return <p className="empty pnl">No applications match these filters.</p>;
+  const change = useChange();
+  const [picked, setPicked] = useState<string[]>([]);
+  const chosen = apps.filter((a) => picked.includes(a.id));
+  const all = chosen.length === apps.length;
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+
+  const bulk = (changes: Record<string, unknown>, done: string) => {
+    change(chosen.map((a) => ({ id: a.id, changes })), plural(chosen.length, 'application') + ' ' + done);
+    setPicked([]);
+  };
+
   return (
-    <div className="pnl table-wrap">
-      <table className="board-table apps-table">
+    <div className="card list-card">
+      <table className="list">
         <thead><tr>
-          <th scope="col">Company</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Stage</th>
-          <th scope="col">Applied</th><th scope="col">Last word</th><th scope="col">Next action</th>
+          <th scope="col" className="c-pick">
+            <label><input type="checkbox" aria-label="Select all" checked={all} ref={(el) => { if (el) el.indeterminate = chosen.length > 0 && !all; }}
+              onChange={() => setPicked(all ? [] : apps.map((a) => a.id))} /><span className="only-narrow" aria-hidden="true">Select all</span></label>
+          </th>
+          <th scope="col">Application</th><th scope="col">Status</th><th scope="col" className="c-date">Applied</th>
+          <th scope="col" className="c-date">Last news</th><th scope="col" className="c-next">Next</th>
         </tr></thead>
         <tbody>
           {apps.map((a) => {
-            const applied = JT.parseDate(a.applied_at), last = JT.lastActivityAt(a);
+            const next = JT.upcomingEvents([a], now, 1)[0];
+            const nextText = next ? `${dayLabel(next.when, now)}: ${next.event.type === 'follow-up' && a.next_action ? a.next_action : next.event.title}` : a.next_action;
+            const news = ago(JT.lastActivityAt(a), now);
             return (
-              <tr key={a.id}>
-                <td className="lead"><a className="strong" href={href('applications/' + a.id, query)}>{a.company}</a></td>
-                <td className="sub wide">{a.title}</td>
-                <td className="end"><Status status={a.status} /></td>
-                <td>{a.stage}</td>
-                <td className="n">{applied ? dayLabel(applied, now) : ''}</td>
-                <td className="n">{last ? `${daysSince(last, now)}d ago` : ''}</td>
-                <td>{a.next_action}</td>
+              <tr key={a.id} data-open={a.id === openId || undefined} data-picked={picked.includes(a.id) || undefined}>
+                <td className="c-pick"><label><input type="checkbox" checked={picked.includes(a.id)} onChange={() => toggle(a.id)} aria-label={'Select ' + a.company} /></label></td>
+                <td className="c-name">
+                  <a className="strong" href={href('applications/' + a.id, query)} aria-current={a.id === openId ? 'true' : undefined}>{a.company}</a>
+                  {a.title ? <span>{a.title}</span> : <a className="add-title" href={href('applications/' + a.id, { ...query, edit: 'title' })}>Add title</a>}
+                </td>
+                <td className="c-status">
+                  <StatusSelect status={a.status} label={'Status of ' + a.company}
+                    onChange={(status) => change([{ id: a.id, changes: { status } }], `${a.company} marked ${shortStatus(status)}.`)} />
+                </td>
+                <td className="c-date">{ago(JT.parseDate(a.applied_at), now)}</td>
+                <td className="c-date c-news"><span className="only-narrow">{news && 'Last news: '}</span>{news}</td>
+                <td className="c-next">{nextText}</td>
               </tr>
             );
           })}
         </tbody>
       </table>
+
+      {chosen.length > 0 && (
+        <div className="bulk" role="region" aria-label="Selected applications">
+          <b>{chosen.length} selected</b>
+          <select className="select-sm" value="" aria-label="Change status of the selected applications"
+            onChange={(e) => bulk({ status: e.target.value }, 'marked ' + shortStatus(e.target.value) + '.')}>
+            <option value="" disabled>Change status</option>
+            {JT.PRIMARY.map((s) => <option key={s} value={s}>{shortStatus(s)}</option>)}
+          </select>
+          <button className="btn" onClick={() => bulk({ archived: !archived }, archived ? 'back in the list.' : 'archived.')}><Icon name="archive" size={16} />{archived ? 'Unarchive' : 'Archive'}</button>
+          <button className="btn btn-quiet" onClick={() => setPicked([])}>Clear</button>
+        </div>
+      )}
     </div>
   );
 }

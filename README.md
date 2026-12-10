@@ -2,10 +2,11 @@
 
 A personal job-application tracker. A Google Sheet holds the data, a small Apps Script bound to that sheet serves it as a JSON API and reads Gmail once a day, and this React app (hosted on GitHub Pages) is the screen you work in.
 
-- **Today**: the next interview or deadline, what changed since you last looked, and a queue of decisions (unmatched emails, flagged rows, applications quiet for 30 days).
-- **Applications**: a board by status (drag a card to change it), a table, and a detail panel with notes, dates, linked emails and history.
+- **Dashboard**: four key numbers, what needs a decision, upcoming dates, and recent changes with Undo. The full activity log is one click away.
+- **Applications**: one searchable list with status tabs, a status dropdown in each row, changes to many rows at once, and a detail panel with notes, dates, linked emails and history.
 - **Discoveries**: jobs found by a scheduled search, with save, dismiss and "I applied".
-- **Activity**: every change, with a link to the email behind each automatic one.
+
+An Active application with no news for 60 days is marked as ghosted by the daily sync. A later reply reopens it.
 
 Statuses change by hand or from email (confirmation, interview, assessment, offer, rejection). A field you edit by hand is locked: email sync never overwrites it.
 

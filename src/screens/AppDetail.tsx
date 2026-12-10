@@ -1,37 +1,35 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError } from '../api';
 import { JT, type App, type AppEvent } from '../core';
-import { tagsOf, useDesk } from '../desk';
-import { dayLabel, Icon, proofEmail, ProofLink, SignTitle, stamp, Status } from '../ui';
+import { tagsOf, useChange, useDesk } from '../desk';
+import { dayLabel, emailUrl, Icon, proofEmail, ProofLink, shortStatus, stamp, StatusSelect } from '../ui';
 import { go } from '../useData';
 
-const FIELDS = ['status', 'stage', 'next_action', 'follow_up_date', 'notes', 'company', 'title', 'location', 'work_arrangement',
-  'employment_type', 'salary', 'job_url', 'apply_url', 'recruiter_name', 'recruiter_contact', 'tags', 'description'] as const;
-type Form = Record<(typeof FIELDS)[number], string>;
+// Typed text waits for Save. Status, stage, dates and tags save at once.
+const TYPED = ['next_action', 'notes', 'company', 'title', 'location', 'work_arrangement', 'employment_type', 'salary',
+  'job_url', 'apply_url', 'recruiter_name', 'recruiter_contact', 'description'] as const;
+type Draft = Partial<Record<(typeof TYPED)[number], string>>;
 
-const formOf = (a: App): Form =>
-  Object.fromEntries(FIELDS.map((k) => [k, k === 'tags' ? tagsOf(a).join(', ') : a[k] || ''])) as Form;
+/** Unsaved text per application, so opening another row does not lose it. */
+const drafts = new Map<string, Draft>();
 
-function changesOf(a: App, f: Form): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const k of FIELDS) {
-    if (k === 'tags') {
-      const next = JT.parseList(f.tags);
-      if (next.join('\n') !== tagsOf(a).join('\n')) out.tags = next;
-    } else if (f[k].trim() !== (a[k] || '').trim()) out[k] = f[k].trim();
-  }
-  return out;
-}
-
-/** Side panel on wide screens, a full page on phones. Escape or Back returns to the list. */
+/** Beside the list on wide screens, the whole screen on phones. Escape or Back returns to the list. */
 function Panel({ backTo, title, children }: { backTo: string; title: ReactNode; children: ReactNode }) {
   const head = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { head.current?.focus({ preventScroll: true }); }, []);
+  const opener = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    opener.current ??= document.activeElement;
+    head.current?.focus({ preventScroll: true });
+  }, []);
+  // Closing hands the keyboard back to the row that was opened, unless focus already moved on.
+  useEffect(() => () => {
+    if (document.activeElement === document.body && opener.current instanceof HTMLElement) opener.current.focus({ preventScroll: true });
+  }, []);
   return (
     <aside className="detail" aria-labelledby="detail-title" onKeyDown={(e) => { if (e.key === 'Escape') location.hash = backTo; }}>
       <div className="detail-head">
-        <a className="btn btn-quiet back" href={backTo}><Icon name="back" size={16} />Back to the list</a>
         <h2 id="detail-title" ref={head} tabIndex={-1}>{title}</h2>
+        <a className="btn btn-quiet icon-btn" href={backTo} aria-label="Back to the list"><Icon name="close" size={20} /></a>
       </div>
       {children}
     </aside>
@@ -42,15 +40,60 @@ function Field({ label, children, wide }: { label: string; children: ReactNode; 
   return <label className={'field' + (wide ? ' wide' : '')}><span>{label}</span>{children}</label>;
 }
 
-export function AppDetail({ app, backTo }: { app: App; backTo: string }) {
-  const { data, run, now, notify } = useDesk();
-  const [form, setForm] = useState(() => formOf(app));
-  const [saving, setSaving] = useState(false);
-  const changes = changesOf(app, form);
-  const dirty = Object.keys(changes).length > 0;
-  const set = (k: keyof Form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
+/** Saves when the field is left, or on Enter. */
+function TagsField({ app }: { app: App }) {
+  const change = useChange();
+  const saved = tagsOf(app).join(', ');
+  const [text, setText] = useState<string | null>(null);
+  const commit = () => {
+    const tags = JT.parseList(text ?? saved);
+    if (text !== null && tags.join(', ') !== saved) change([{ id: app.id, changes: { tags } }], 'Tags saved.');
+    setText(null);
+  };
+  return (
+    <Field label="Tags">
+      <input value={text ?? saved} onChange={(e) => setText(e.target.value)} onBlur={commit} placeholder="remote, referral"
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } }} />
+    </Field>
+  );
+}
 
-  const manual = app.status_source === 'manual' || JT.parseJSON<string[]>(app.manual_fields, []).includes('status');
+function FollowUpField({ app }: { app: App }) {
+  const change = useChange();
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = (value: string) => {
+    setDraft(null);
+    if (value !== app.follow_up_date) change([{ id: app.id, changes: { follow_up_date: value } }], value ? 'Follow-up date saved.' : 'Follow-up date removed.');
+  };
+  return (
+    <Field label="Follow up on">
+      {/* Typing a year passes through 0002, 0020 and 0202, so only a real year saves before the field is left. */}
+      <input type="date" value={draft ?? app.follow_up_date} onBlur={() => { if (draft !== null) commit(draft); }}
+        onChange={(e) => { if (e.target.value >= '2020') commit(e.target.value); else setDraft(e.target.value); }} />
+    </Field>
+  );
+}
+
+export function AppDetail({ app, backTo, edit }: { app: App; backTo: string; edit: string }) {
+  const { data, now, notify } = useDesk();
+  const change = useChange();
+  const [draft, setDraft] = useState<Draft>(() => drafts.get(app.id) ?? {});
+  const [saving, setSaving] = useState(false);
+  const editRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (edit) editRef.current?.focus(); }, [edit]);
+
+  const put = (d: Draft) => { drafts.set(app.id, d); setDraft(d); };
+  const text = (k: (typeof TYPED)[number]) => ({
+    value: draft[k] ?? app[k] ?? '',
+    onChange: (e: { target: { value: string } }) => put({ ...draft, [k]: e.target.value }),
+  });
+  const changes = Object.fromEntries(TYPED.flatMap((k) => {
+    const v = draft[k]?.trim();
+    return v === undefined || v === (app[k] || '').trim() ? [] : [[k, v]];
+  }));
+  const dirty = Object.keys(changes).length > 0;
+
+  const locked = JT.statusLocked(app);
   const lastMove = data.activity.find((a) => a.ref_id === app.id && a.type === 'status_changed');
   const proof = lastMove ? proofEmail(lastMove, data.emails) : null;
   const threads = JT.parseJSON<string[]>(app.gmail_threads, []);
@@ -59,102 +102,99 @@ export function AppDetail({ app, backTo }: { app: App; backTo: string }) {
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const history = data.activity.filter((a) => a.ref_id === app.id).slice(0, 12);
   const archived = JT.parseBool(app.archived);
+  const stages = JT.STAGES.filter((s) => JT.STAGE_TO_PRIMARY[s] === app.status || s === app.stage);
 
   async function save(e: FormEvent) {
     e.preventDefault();
     if (!dirty) return;
-    if (form.company.trim() === '') { notify('Company cannot be empty.'); return; }
+    if (changes.company === '') { notify('Company cannot be empty.'); return; }
     setSaving(true);
-    const res = await run({ action: 'updateApplication', id: app.id, changes });
+    const ok = await change([{ id: app.id, changes }], 'Saved ' + (changes.company || app.company) + '.');
     setSaving(false);
-    if (!(res instanceof ApiError)) notify('Saved ' + (form.company || app.company) + '.');
+    if (ok) { // keep only what was typed while saving
+      const later = drafts.get(app.id) ?? {};
+      put(Object.fromEntries(Object.entries(later).filter(([k, v]) => v !== draft[k as keyof Draft])));
+    }
   }
   async function archive() {
-    const res = await run({ action: 'updateApplication', id: app.id, changes: { archived: !archived } });
-    if (res instanceof ApiError) return;
-    notify(archived ? app.company + ' is back on the board.' : app.company + ' archived. Find it under Archived: Shown.');
-    if (!archived) location.hash = backTo;
+    const ok = await change([{ id: app.id, changes: { archived: !archived } }], app.company + (archived ? ' is back in the list.' : ' archived.'));
+    if (ok && !archived) location.hash = backTo;
   }
 
   return (
-    <Panel backTo={backTo} title={<>{app.company}<small>{app.title}</small></>}>
-      <form className="detail-form" onSubmit={save}>
-        <div className="status-block">
-          <Field label="Status">
-            <select value={form.status} onChange={(e) => setForm((f) => ({ ...f, status: e.target.value, stage: JT.defaultStageFor(e.target.value, f.stage) }))}>
-              {JT.PRIMARY.map((s) => <option key={s}>{s}</option>)}
+    <Panel backTo={backTo} title={<>{app.company}<small>{app.title || 'No job title yet'}</small></>}>
+      <div className="detail-sec first">
+        <div className="status-line">
+          <StatusSelect status={app.status} label="Status" onChange={(status) => change([{ id: app.id, changes: { status } }], `${app.company} marked ${shortStatus(status)}.`)} />
+          {stages.length > 1 && (
+            <select className="select-sm" aria-label="Stage" value={app.stage} onChange={(e) => change([{ id: app.id, changes: { stage: e.target.value } }], 'Stage saved.')}>
+              {!app.stage && <option value="">No stage</option>}
+              {stages.map((s) => <option key={s}>{s}</option>)}
             </select>
-          </Field>
-          <Field label="Stage">
-            <select value={form.stage} onChange={set('stage')}>
-              {!JT.STAGES.includes(form.stage) && <option value={form.stage}>{form.stage || 'No stage'}</option>}
-              {JT.STAGES.map((s) => <option key={s}>{s}</option>)}
-            </select>
-          </Field>
-          <p className="provenance">
-            {manual
-              ? <><Icon name="person" size={14} />You set this status. Email sync will not change it.</>
-              : proof ? <>Set from email · <ProofLink email={proof} /></> : <><Icon name="mail" size={14} />Set from email</>}
-          </p>
+          )}
         </div>
-
+        <p className="by-line">
+          {locked ? <span className="by"><Icon name="person" size={14} />You set this status. Emails will not change it.</span>
+            : lastMove?.source === 'auto' ? <span className="by"><Icon name="clock" size={14} />Marked after {JT.GHOST_DAYS} days of silence. A reply reopens it.</span>
+            : proof ? <>Set by this <ProofLink email={proof} label="email" /></>
+            : <span className="by"><Icon name="mail" size={14} />Emails update this status.</span>}
+        </p>
         <div className="grid2">
-          <Field label="Next action" wide><input value={form.next_action} onChange={set('next_action')} maxLength={300} placeholder="What do you need to do next?" /></Field>
-          <Field label="Follow up on"><input type="date" value={form.follow_up_date} onChange={set('follow_up_date')} /></Field>
-          <Field label="Tags"><input value={form.tags} onChange={set('tags')} placeholder="remote, referral" /></Field>
-          <Field label="Notes" wide><textarea rows={4} value={form.notes} onChange={set('notes')} maxLength={5000} /></Field>
+          <FollowUpField key={app.follow_up_date} app={app} />
+          <TagsField app={app} />
         </div>
+      </div>
 
-        <details className="more">
-          <summary><Icon name="plus" size={14} />Job details</summary>
+      <Events app={app} />
+
+      <form className="detail-sec detail-form" onSubmit={save}>
+        <Field label="Next step"><input {...text('next_action')} maxLength={300} placeholder="What do you need to do next?" /></Field>
+        <Field label="Notes"><textarea rows={4} {...text('notes')} maxLength={5000} /></Field>
+
+        <details className="more" open={!!edit || undefined}>
+          <summary><Icon name="chevron" size={16} />Job details</summary>
           <div className="grid2">
-            <Field label="Company"><input value={form.company} onChange={set('company')} required maxLength={300} /></Field>
-            <Field label="Role"><input value={form.title} onChange={set('title')} maxLength={300} /></Field>
-            <Field label="Location"><input value={form.location} onChange={set('location')} maxLength={300} /></Field>
-            <Field label="Setup">
-              <select value={form.work_arrangement} onChange={set('work_arrangement')}>
+            <Field label="Company"><input {...text('company')} ref={edit === 'company' ? editRef : undefined} required maxLength={300} /></Field>
+            <Field label="Job title"><input {...text('title')} ref={edit === 'title' ? editRef : undefined} maxLength={300} /></Field>
+            <Field label="Location"><input {...text('location')} maxLength={300} /></Field>
+            <Field label="Work setup">
+              <select {...text('work_arrangement')}>
                 <option value="">Not set</option>{JT.ARRANGEMENTS.map((a) => <option key={a}>{a}</option>)}
               </select>
             </Field>
             <Field label="Employment">
-              <select value={form.employment_type} onChange={set('employment_type')}>
+              <select {...text('employment_type')}>
                 <option value="">Not set</option>{JT.EMPLOYMENT.map((a) => <option key={a}>{a}</option>)}
               </select>
             </Field>
-            <Field label="Salary"><input value={form.salary} onChange={set('salary')} maxLength={300} /></Field>
-            <Field label="Job post"><input type="url" value={form.job_url} onChange={set('job_url')} placeholder="https://" /></Field>
-            <Field label="Apply link"><input type="url" value={form.apply_url} onChange={set('apply_url')} placeholder="https://" /></Field>
-            <Field label="Recruiter"><input value={form.recruiter_name} onChange={set('recruiter_name')} maxLength={300} /></Field>
-            <Field label="Recruiter contact"><input value={form.recruiter_contact} onChange={set('recruiter_contact')} maxLength={300} /></Field>
-            <Field label="Description" wide><textarea rows={5} value={form.description} onChange={set('description')} maxLength={5000} /></Field>
+            <Field label="Salary"><input {...text('salary')} maxLength={300} /></Field>
+            <Field label="Job post link"><input type="url" {...text('job_url')} placeholder="https://" /></Field>
+            <Field label="Apply link"><input type="url" {...text('apply_url')} placeholder="https://" /></Field>
+            <Field label="Recruiter"><input {...text('recruiter_name')} maxLength={300} /></Field>
+            <Field label="Recruiter contact"><input {...text('recruiter_contact')} maxLength={300} /></Field>
+            <Field label="Description" wide><textarea rows={5} {...text('description')} maxLength={5000} /></Field>
           </div>
         </details>
 
         {dirty && (
           <div className="save-bar" role="region" aria-label="Unsaved changes">
-            <span>Unsaved changes</span>
-            <button type="button" className="btn" onClick={() => setForm(formOf(app))} disabled={saving}>Discard</button>
-            <button className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</button>
+            <span>Not saved yet</span>
+            <button type="button" className="btn" onClick={() => put({})} disabled={saving}>Discard</button>
+            <button className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
           </div>
         )}
       </form>
 
-      <Events app={app} />
-
       <section className="detail-sec" aria-labelledby="mails">
-        <SignTitle icon="mail" id="mails">Emails · {mails.length}</SignTitle>
+        <h3 id="mails">Emails{mails.length > 0 && <em>{mails.length}</em>}</h3>
         {mails.length === 0 ? <p className="empty">No emails linked yet.</p> : (
           <ol className="timeline">
             {mails.map((m) => {
               const d = JT.parseDate(m.date);
               return (
                 <li key={m.message_id}>
-                  <span className="n">{d ? stamp(d, now) : ''}</span>
-                  <span className="tl-main">
-                    {m.view_url ? <a href={m.view_url} target="_blank" rel="noreferrer">{m.subject || '(no subject)'}</a> : m.subject}
-                    <small>{m.from}</small>
-                  </span>
-                  <span className="kind">{m.kind || 'email'}</span>
+                  <span>{emailUrl(m) ? <a href={emailUrl(m)} target="_blank" rel="noreferrer" title="Open in Gmail">{m.subject || '(no subject)'}</a> : m.subject}</span>
+                  <small>{[d && stamp(d, now), m.kind, m.from].filter(Boolean).join(' · ')}</small>
                 </li>
               );
             })}
@@ -163,27 +203,20 @@ export function AppDetail({ app, backTo }: { app: App; backTo: string }) {
       </section>
 
       <section className="detail-sec" aria-labelledby="hist">
-        <SignTitle icon="list" id="hist">History</SignTitle>
+        <h3 id="hist">History</h3>
         {history.length === 0 ? <p className="empty">No history yet.</p> : (
           <ol className="timeline">
             {history.map((a) => {
               const d = JT.parseDate(a.ts);
-              return (
-                <li key={a.id}>
-                  <span className="n">{d ? stamp(d, now) : ''}</span>
-                  <span>{a.summary}</span>
-                  <ProofLink email={proofEmail(a, data.emails)} />
-                </li>
-              );
+              return <li key={a.id}><span>{a.summary}</span><small>{d ? stamp(d, now) : ''}<ProofLink email={proofEmail(a, data.emails)} /></small></li>;
             })}
           </ol>
         )}
       </section>
 
       <div className="detail-foot">
-        <Status status={app.status} />
-        {(app.job_url || app.apply_url) && <a className="btn btn-quiet" href={app.job_url || app.apply_url} target="_blank" rel="noreferrer"><Icon name="external" size={14} />Job post</a>}
-        <button className="btn" onClick={archive}><Icon name="archive" size={14} />{archived ? 'Unarchive' : 'Archive'}</button>
+        {(app.job_url || app.apply_url) && <a className="btn" href={app.job_url || app.apply_url} target="_blank" rel="noreferrer"><Icon name="external" size={16} />Job post</a>}
+        <button className="btn" onClick={archive}><Icon name="archive" size={16} />{archived ? 'Unarchive' : 'Archive'}</button>
       </div>
     </Panel>
   );
@@ -192,20 +225,14 @@ export function AppDetail({ app, backTo }: { app: App; backTo: string }) {
 const EVENT_TYPES = [{ v: 'interview', l: 'Interview' }, { v: 'call', l: 'Call' }, { v: 'deadline', l: 'Deadline' }, { v: 'other', l: 'Other' }];
 
 function Events({ app }: { app: App }) {
-  const { run, now, notify } = useDesk();
+  const { now } = useDesk();
+  const change = useChange();
   const events = JT.parseJSON<AppEvent[]>(app.events, []);
   const [type, setType] = useState('interview');
   const [title, setTitle] = useState('');
   const [when, setWhen] = useState('');
-  const [busy, setBusy] = useState(false);
 
-  async function save(next: AppEvent[], done: string) {
-    setBusy(true);
-    const res = await run({ action: 'updateApplication', id: app.id, changes: { events: next } });
-    setBusy(false);
-    if (!(res instanceof ApiError)) { notify(done); return true; }
-    return false;
-  }
+  const save = (next: AppEvent[], done: string) => change([{ id: app.id, changes: { events: next } }], done);
   async function add(e: FormEvent) {
     e.preventDefault();
     if (!when) return;
@@ -217,30 +244,31 @@ function Events({ app }: { app: App }) {
 
   return (
     <section className="detail-sec" aria-labelledby="events">
-      <SignTitle icon="calendar" id="events">Dates</SignTitle>
+      <h3 id="events">Dates</h3>
       {events.length > 0 && (
-        <ul className="timeline">
+        <ul className="timeline events">
           {events.map((ev, i) => {
             const d = JT.parseDate(ev.start || ev.deadline);
             return (
               <li key={i}>
-                <span className="n">{d ? stamp(d, now) : 'No date'}</span>
-                <span>{ev.title}{d && d < now ? ' · past' : ''}</span>
-                <button className="btn btn-quiet" disabled={busy} onClick={() => save(events.filter((_, j) => j !== i), ev.title + ' removed.')}
-                  aria-label={'Remove ' + ev.title + (d ? ' on ' + dayLabel(d, now) : '')}><Icon name="close" size={14} />Remove</button>
+                <span>{ev.title}</span>
+                <small>{d ? stamp(d, now) : 'No date'}{d && d < now ? ' · past' : ''}</small>
+                <button className="btn btn-quiet icon-btn" onClick={() => save(events.filter((_, j) => j !== i), ev.title + ' removed.')}
+                  aria-label={'Remove ' + ev.title + (d ? ' on ' + dayLabel(d, now) : '')}><Icon name="close" size={16} /></button>
               </li>
             );
           })}
         </ul>
       )}
-      <form className="event-form" onSubmit={add}>
-        <label className="field"><span>Type</span>
-          <select value={type} onChange={(e) => setType(e.target.value)}>{EVENT_TYPES.map((t) => <option key={t.v} value={t.v}>{t.l}</option>)}</select>
-        </label>
-        <label className="field"><span>What</span><input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Technical interview" maxLength={200} /></label>
-        <label className="field"><span>When (WIB)</span><input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} required /></label>
-        <button className="btn" disabled={busy || !when}><Icon name="plus" size={14} />Add date</button>
-      </form>
+      <details className="more">
+        <summary><Icon name="chevron" size={16} />Add a date</summary>
+        <form className="grid2" onSubmit={add}>
+          <Field label="Type"><select value={type} onChange={(e) => setType(e.target.value)}>{EVENT_TYPES.map((t) => <option key={t.v} value={t.v}>{t.l}</option>)}</select></Field>
+          <Field label="When (WIB)"><input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} required /></Field>
+          <Field label="What" wide><input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Technical interview" maxLength={200} /></Field>
+          <button className="btn" disabled={!when}><Icon name="plus" size={16} />Add date</button>
+        </form>
+      </details>
     </section>
   );
 }
@@ -272,21 +300,21 @@ export function NewApplication({ backTo }: { backTo: string }) {
 
   return (
     <Panel backTo={backTo} title="Add an application">
-      <form className="detail-form" onSubmit={(e) => submit(e)}>
+      <form className="detail-sec first detail-form" onSubmit={(e) => submit(e)}>
         <div className="grid2">
           <Field label="Company (required)"><input value={f.company} onChange={set('company')} required maxLength={300} autoComplete="off" /></Field>
-          <Field label="Role"><input value={f.title} onChange={set('title')} maxLength={300} /></Field>
+          <Field label="Job title"><input value={f.title} onChange={set('title')} maxLength={300} /></Field>
           <Field label="Status">
-            <select value={f.status} onChange={set('status')}>{JT.PRIMARY.map((s) => <option key={s}>{s}</option>)}</select>
+            <select value={f.status} onChange={set('status')}>{JT.PRIMARY.map((s) => <option key={s} value={s}>{shortStatus(s)}</option>)}</select>
           </Field>
-          <Field label="Setup">
+          <Field label="Work setup">
             <select value={f.work_arrangement} onChange={set('work_arrangement')}>
               <option value="">Not set</option>{JT.ARRANGEMENTS.map((a) => <option key={a}>{a}</option>)}
             </select>
           </Field>
           <Field label="Location"><input value={f.location} onChange={set('location')} maxLength={300} /></Field>
-          <Field label="Job post"><input type="url" value={f.job_url} onChange={set('job_url')} placeholder="https://" /></Field>
-          <Field label="Next action" wide><input value={f.next_action} onChange={set('next_action')} maxLength={300} /></Field>
+          <Field label="Job post link"><input type="url" value={f.job_url} onChange={set('job_url')} placeholder="https://" /></Field>
+          <Field label="Next step" wide><input value={f.next_action} onChange={set('next_action')} maxLength={300} /></Field>
           <Field label="Notes" wide><textarea rows={4} value={f.notes} onChange={set('notes')} maxLength={5000} /></Field>
         </div>
         {dup && (

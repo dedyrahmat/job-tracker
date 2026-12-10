@@ -50,8 +50,7 @@ test('a manual status change locks the field and logs it', () => {
   assert.equal(a.stage, 'Rejected');
   assert.equal(a.status_source, 'manual');
   assert.deepEqual(JSON.parse(a.manual_fields), ['status', 'stage']);
-  const acts = Array.from(rows('Activity').slice(-2), (x) => x.type);
-  assert.deepEqual(acts, ['application_edited', 'status_changed']);
+  assert.equal(rows('Activity').at(-1).type, 'status_changed');
 });
 
 test('edits are validated', () => {
@@ -60,6 +59,34 @@ test('edits are validated', () => {
   assert.equal(post({ action: 'updateApplication', id: 'app_demo04', changes: { created_by: 'x' } }).error, 'bad_request');
   assert.equal(post({ action: 'updateApplication', id: 'app_demo04', changes: { job_url: 'javascript:alert(1)' } }).error, 'bad_request');
   assert.equal(post({ action: 'updateApplication', id: 'nope', changes: { notes: 'x' } }).error, 'not_found');
+});
+
+test('a batch update changes every row, or none', () => {
+  const { post, rows } = boot();
+  const status = (id) => rows('Applications').find((x) => x.id === id);
+  const items = ['app_demo04', 'app_demo05'].map((id) => ({ id, changes: { status: 'Withdrawn' } }));
+  assert.equal(post({ action: 'updateApplications', items: items.concat([{ id: 'nope', changes: { status: 'Rejected' } }]) }).error, 'not_found');
+  assert.equal(status('app_demo04').status, 'Active');
+  const before = status('app_demo04');
+  assert.equal(post({ action: 'updateApplications', items }).ok, true);
+  assert.deepEqual([status('app_demo04').status, status('app_demo05').status], ['Withdrawn', 'Withdrawn']);
+
+  // Undo puts back the status, and who set it, so email sync may change it again
+  assert.equal(post({ action: 'updateApplications', items: [{ id: 'app_demo04', changes: { status: 'Active', stage: 'Application Received' },
+    restore: { manual_fields: [], status_source: 'auto', last_status_update: before.last_status_update, review_reason: '' } }] }).ok, true);
+  const a = status('app_demo04');
+  assert.deepEqual([a.status, a.status_source, a.manual_fields, a.last_status_update], ['Active', 'auto', '[]', before.last_status_update]);
+  assert.equal(post({ action: 'updateApplications', items: [] }).error, 'bad_request');
+});
+
+test('sync ghosts an application that has been silent for 60 days', () => {
+  const { post, rows } = boot();
+  assert.match(post({ action: 'sync' }).data.syncSummary, /1 ghosted/);
+  const get = (id) => rows('Applications').find((x) => x.id === id);
+  assert.deepEqual([get('app_demo06').status, get('app_demo06').status_source], ['No Response / Ghosted', 'auto']);
+  assert.equal(get('app_demo07').status, 'Active', '37 days is not silent enough');
+  const log = rows('Activity').find((x) => x.ref_id === 'app_demo06' && x.type === 'status_changed');
+  assert.equal(log.source, 'auto');
 });
 
 test('notes that look like formulas are stored as text', () => {
@@ -134,11 +161,33 @@ test('sync never overrides a status set by hand', () => {
   assert.equal(a.needs_review, 'TRUE');
 });
 
+test('an unreadable body does not stop the sync', () => {
+  const m = gmsg('gu1', 'thr_u1', 'Thank you for applying to Brightpath Labs', 'We have received your application.', 'Brightpath Talent <jobs@brightpath.example>');
+  Object.assign(m.payload, { mimeType: 'text/plain', body: { data: { not: 'bytes' } } });
+  const { post, rows, ctx } = boot([{ id: 'thr_u1', messages: [m] }]);
+  ctx.Utilities.newBlob = () => { throw new Error('Could not decode string.'); };
+  assert.equal(post({ action: 'sync' }).ok, true);
+  assert.equal(rows('Emails').find((e) => e.message_id === 'gu1').kind, 'confirmation');
+  assert.match(rows('Settings').find((x) => x.key === 'last_sync_summary').value, /1 unreadable/);
+});
+
+test('a sync cut short resumes at the oldest email it did not reach', () => {
+  const company = ['Alder Labs', 'Birch Labs', 'Cedar Labs'];
+  const threads = company.map((c, i) => ({ id: 'thr_p' + i, messages: [gmsg('gp' + i, 'thr_p' + i, 'Thank you for applying to ' + c, 'We have received your application.', 'no-reply@ashbyhq.com', i * 5)] })); // newest first, like Gmail
+  const { post, rows, ctx, JT } = boot(threads);
+  vm.runInContext('let skew = 0; const realNow = Date.now; Date.now = () => realNow() + skew; const realGet = Gmail.Users.Threads.get; Gmail.Users.Threads.get = (...a) => { skew += 3 * 60000; return realGet(...a); };', ctx);
+  const setting = (k) => rows('Settings').find((x) => x.key === k)?.value;
+  assert.equal(post({ action: 'sync' }).ok, true);
+  assert.equal(setting('last_sync_status'), 'partial');
+  assert.ok(rows('Emails').some((e) => e.message_id === 'gp2') && !rows('Emails').some((e) => e.message_id === 'gp0'), 'oldest first');
+  assert.equal(JT.dayKey(JT.parseDate(setting('sync_cursor'))), JT.dayKey(new Date(NOW.getTime() - 5 * 86400000)));
+});
+
 test('sync reads the whole email body, so a rejection buried below the snippet is found', () => {
-  const b64 = (s) => Buffer.from(s).toString('base64url');
+  const bytes = (s) => Array.from(new Int8Array(Buffer.from(s))); // the Gmail service in Apps Script hands over signed bytes
   const m = gmsg('gb1', 'thr_b1', 'Hello from Brightpath Labs', 'Thank you for your interest in Brightpath Labs.', 'Brightpath Talent <jobs@brightpath.example>');
   m.payload.mimeType = 'multipart/alternative';
-  m.payload.parts = [{ mimeType: 'text/plain', body: { data: b64('Thank you for your interest.\n\n' + 'filler '.repeat(80) + '\nWe regret to inform you that we are not moving forward.') } }];
+  m.payload.parts = [{ mimeType: 'text/plain', body: { data: bytes('Thank you for your interest.\n\n' + 'filler '.repeat(80) + '\nWe regret to inform you that we are not moving forward.') } }];
   const { post, rows } = boot([{ id: 'thr_b1', messages: [m] }]);
   post({ action: 'sync' });
   assert.equal(rows('Emails').find((e) => e.message_id === 'gb1')?.kind, 'rejection');

@@ -1,22 +1,21 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { ApiError, clearConnection, getConnection, MOCK, saveConnection } from './api';
 import { JT } from './core';
 import { DeskContext, settingOf, type Desk } from './desk';
 import { Activity } from './screens/Activity';
 import { Applications } from './screens/Applications';
 import { Connect } from './screens/Connect';
+import { Dashboard } from './screens/Dashboard';
 import { Discoveries } from './screens/Discoveries';
-import { Today } from './screens/Today';
 import { Icon, stamp, type IconName } from './ui';
 import { href, useData, useRoute } from './useData';
 import './App.css';
 
 const SEEN_KEY = 'jobdesk.lastSeen';
 const NAV: { id: string; label: string; icon: IconName }[] = [
-  { id: 'today', label: 'Today', icon: 'today' },
-  { id: 'applications', label: 'Applications', icon: 'board' },
-  { id: 'discoveries', label: 'Discoveries', icon: 'discovery' },
-  { id: 'activity', label: 'Activity', icon: 'list' },
+  { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
+  { id: 'applications', label: 'Applications', icon: 'applications' },
+  { id: 'discoveries', label: 'Discoveries', icon: 'discoveries' },
 ];
 
 function useTick() {
@@ -40,8 +39,9 @@ function useLastSeen() {
 export default function App() {
   const [conn, setConn] = useState(getConnection);
   const [authMessage, setAuthMessage] = useState('');
-  const [toast, setToast] = useState<{ text: string; at: number } | null>(null);
-  const notify = useCallback((text: string) => setToast({ text, at: Date.now() }), []);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const notify = useCallback((text: string, undo?: () => void) => setToast({ text, undo, at: Date.now() }), []);
+  const closeToast = useCallback(() => setToast(null), []);
   const onError = useCallback((e: ApiError) => {
     if (e.code === 'unauthorized') {
       clearConnection(); setConn(null);
@@ -56,16 +56,14 @@ export default function App() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const now = useMemo(() => new Date(), [tick, data]);
   const lastSeen = useLastSeen();
-  const page = route.parts[0];
+  const page = route.parts[0] === 'today' ? 'dashboard' : route.parts[0]; // links saved before the dashboard
+  const tab = page === 'activity' ? 'dashboard' : page;
 
   useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 5000);
-    return () => clearTimeout(t);
-  }, [toast]);
-  useEffect(() => {
-    document.title = (conn ? NAV.find((n) => n.id === page)?.label || 'Job Desk' : 'Connect') + ' · Job Desk';
+    document.title = (conn ? (page === 'activity' ? 'Activity' : NAV.find((n) => n.id === page)?.label || 'No page here') : 'Connect') + ' · Job Desk';
   }, [page, conn]);
+
+  useLayoutEffect(() => { window.scrollTo(0, 0); }, [page]); // a hash link keeps the old page's scroll
 
   const desk: Desk | null = useMemo(() => (data ? { data, run, now, notify, lastSeen } : null), [data, run, now, notify, lastSeen]);
   const digest = useMemo(() => (data ? JT.todayDigest(data, now) : null), [data, now]);
@@ -74,54 +72,88 @@ export default function App() {
     return <Connect message={authMessage} onConnected={(c) => { saveConnection(c); setAuthMessage(''); setConn(c); }} />;
   }
 
-  const counts: Record<string, number> = digest && data ? {
-    discoveries: data.discs.filter((d) => d.status === 'New').length,
-    activity: digest.reviewEmails.length + digest.reviewApps.length + digest.ghosts.length,
+  const counts: Record<string, { n: number; what: string }> = digest && data ? {
+    dashboard: { n: digest.reviewEmails.length + digest.reviewApps.length, what: 'to decide' },
+    discoveries: { n: data.discs.filter((d) => d.status === 'New').length, what: 'new' },
   } : {};
+  const disconnect = () => { clearConnection(); setConn(null); };
 
   return (
     <>
-      <a className="skip" href="#main">Skip to content</a>
-      <header className="bar">
-        <a className="logo" href={href('today')}><span className="logo-mark" aria-hidden="true">J</span>Job Desk</a>
+      <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
+      <header className="side">
+        <a className="logo" href={href('dashboard')}><span className="logo-mark" aria-hidden="true">J</span>Job Desk</a>
         <nav className="nav" aria-label="Main">
           {NAV.map((n) => (
-            <a key={n.id} href={href(n.id)} aria-current={page === n.id ? 'page' : undefined}>
+            <a key={n.id} href={href(n.id)} aria-current={tab === n.id ? 'page' : undefined}>
               <Icon name={n.icon} size={20} />
               <span>{n.label}</span>
-              {!!counts[n.id] && <em aria-label={`${counts[n.id]} new`}>{counts[n.id]}</em>}
+              {!!counts[n.id]?.n && <em>{counts[n.id].n}<span className="sr-only"> {counts[n.id].what}</span></em>}
             </a>
           ))}
         </nav>
-        <SyncMenu busy={busy} desk={desk} onDisconnect={() => { clearConnection(); setConn(null); }} />
+        <SyncMenu busy={busy} desk={desk} onDisconnect={disconnect} />
       </header>
 
       <main id="main" tabIndex={-1}>
         {desk ? (
           <DeskContext.Provider value={desk}>
-            {page === 'today' && <Today />}
+            {page === 'dashboard' && <Dashboard />}
             {page === 'applications' && <Applications route={route} />}
             {page === 'discoveries' && <Discoveries key={route.parts[1] || ''} id={route.parts[1]} />}
             {page === 'activity' && <Activity />}
-            {!NAV.some((n) => n.id === page) && (
-              <section className="band band-quiet"><div className="band-text"><h1>No page here</h1><p><a href={href('today')}>Go to Today</a></p></div></section>
+            {!NAV.some((n) => n.id === tab) && (
+              <section className="card notice-card"><h1>No page here</h1><p>That link does not lead anywhere. <a href={href('dashboard')}>Go to the dashboard</a></p></section>
             )}
           </DeskContext.Provider>
         ) : loadError ? (
-          <section className="band band-quiet" role="alert">
-            <div className="band-text"><h1>Could not load your sheet</h1><p>{loadError.message}</p></div>
+          <section className="card notice-card" role="alert">
+            <h1>Could not load your sheet</h1>
+            <p>{loadError.message}</p>
             <div className="actions">
               <button className="btn btn-primary" onClick={retry}>Try again</button>
-              <button className="btn" onClick={() => { clearConnection(); setConn(null); }}>Change connection</button>
+              <button className="btn" onClick={disconnect}>Change connection</button>
             </div>
           </section>
-        ) : (
-          <section className="band band-loading" aria-busy="true"><div className="band-text"><h1>Reading your sheet…</h1></div></section>
-        )}
+        ) : <Loading />}
       </main>
 
-      <div className="toast" role="status" aria-live="polite">{toast && <p key={toast.at}>{toast.text}</p>}</div>
+      <div className="toast" role="region" aria-label="Notifications">
+        <div className="sr-only" role="status">{toast && toast.text + (toast.undo ? ' Undo available.' : '')}</div>
+        {toast && <ToastBox key={toast.at} toast={toast} onClose={closeToast} />}
+      </div>
     </>
+  );
+}
+
+function Loading() {
+  return (
+    <div aria-busy="true">
+      <p className="sr-only" role="status">Reading your sheet…</p>
+      <div className="skeleton skeleton-title" />
+      <div className="tiles">{[0, 1, 2, 3].map((n) => <div key={n} className="skeleton skeleton-tile" />)}</div>
+      <div className="skeleton skeleton-list" />
+    </div>
+  );
+}
+
+interface Toast { text: string; at: number; undo?: () => void }
+
+/** Closes by itself, but waits while the pointer or the keyboard is on it. */
+function ToastBox({ toast, onClose }: { toast: Toast; onClose: () => void }) {
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (held) return;
+    const t = setTimeout(onClose, toast.undo ? 8000 : 5000);
+    return () => clearTimeout(t);
+  }, [held, toast, onClose]);
+  return (
+    <div className="toast-box" onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
+      <p aria-hidden="true">{toast.text}</p>
+      {toast.undo && <button className="toast-btn" onClick={() => { onClose(); toast.undo?.(); }}>Undo</button>}
+      <button className="toast-btn" onClick={onClose} aria-label="Close message"><Icon name="close" size={16} /></button>
+    </div>
   );
 }
 
@@ -130,7 +162,7 @@ function SyncMenu({ busy, desk, onDisconnect }: { busy: boolean; desk: Desk | nu
   const data = desk?.data;
   const at = data ? JT.parseDate(settingOf(data, 'last_sync_at')) : null;
   const status = data ? settingOf(data, 'last_sync_status') : '';
-  const label = syncing ? 'Syncing Gmail…' : busy ? 'Updating…' : MOCK ? 'Demo data' : status === 'error' ? 'Gmail sync failed' : at && desk ? `Gmail synced ${stamp(at, desk.now)} WIB` : 'Gmail not synced yet';
+  const label = syncing ? 'Syncing Gmail…' : busy ? 'Updating…' : status === 'error' ? 'Sync failed' : at && desk ? `Synced ${stamp(at, desk.now)}` : 'Not synced yet';
 
   async function syncNow() {
     if (!desk) return;

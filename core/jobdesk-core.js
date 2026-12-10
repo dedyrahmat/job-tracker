@@ -152,7 +152,9 @@
     return String(s || '').split(/[,;|\n]+/).map(function (x) { return x.trim(); }).filter(Boolean);
   };
   L.decodeEntities = function (s) {
-    return String(s || '').replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&')
+    return String(s || '').replace(/&nbsp;/gi, ' ').replace(/&[lr]squo;/g, "'")
+      .replace(/&#(x?)([0-9a-f]{1,6});/gi, function (all, x, n) { var c = parseInt(n, x ? 16 : 10); return c > 0 && c <= 0x10FFFF ? String.fromCodePoint(c) : all; })
+      .replace(/&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&')
       .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
   };
   L.discoveryKey = function (company, title, url) {
@@ -166,6 +168,8 @@
     'teamtailor-mail.com', 'teamtailor.com', 'workablemail.com', 'workable.com', 'recruitee.com', 'breezy.hr',
     'jobvite.com', 'icims.com', 'myworkday.com', 'bamboohr.com', 'successfactors.com', 'hrmanagement.com',
     'dover.com', 'pinpointhq.com', 'join.com', 'personio.de', 'rippling.com', 'jazzhr.com'];
+  // Job boards write on behalf of many employers, so their own name is never the employer.
+  var BOARD_DOMAINS = ['linkedin.com', 'jobstreet.com', 'jobstreet.co.id', 'indeed.com', 'glints.com', 'kalibrr.com', 'wellfound.com'];
   var FREE_MAIL = ['gmail.com', 'yahoo.com', 'outlook.com', 'hotmail.com', 'icloud.com', 'proton.me', 'protonmail.com'];
   var GENERIC_NAME = /^(greenhouse|lever|ashby|ashbyhq|smartrecruiters|workable|recruitee|teamtailor|breezy|jobvite|icims|workday|no-?reply|noreply|notifications?|careers|jobs|hiring|talent|recruiting|recruitment|hr|linkedin|indeed|team|support|admin)$/i;
 
@@ -179,11 +183,12 @@
     var d = regDomain(domainOf(email));
     return ATS_DOMAINS.indexOf(d) >= 0;
   };
+  function isBoard(email) { return BOARD_DOMAINS.indexOf(regDomain(domainOf(email))) >= 0; }
   L.companyFromEmail = function (email) {
     var d = domainOf(email);
     if (!d) return '';
     var reg = regDomain(d);
-    if (FREE_MAIL.indexOf(reg) >= 0) return '';
+    if (FREE_MAIL.indexOf(reg) >= 0 || isBoard(email)) return '';
     var labels = d.split('.');
     if (ATS_DOMAINS.indexOf(reg) >= 0) {
       var first = labels[0];
@@ -201,7 +206,7 @@
     if (!n) return '';
     if (/ - /.test(n)) n = n.split(' - ').pop();
     n = n.replace(/\bvia\b.*$/i, '')
-      .replace(/\b(hiring team|recruiting team|recruitment team|talent acquisition( team)?|careers team|careers|recruiting|recruitment|hiring)\b/gi, '')
+      .replace(/\b(hiring team|recruiting team|recruitment team|talent team|talent acquisition( team)?|careers team|careers|recruiting|recruitment|hiring)\b/gi, '')
       .replace(/[\s,:\-–]+$/g, '').trim();
     if (!n || GENERIC_NAME.test(n)) return '';
     return n;
@@ -210,19 +215,25 @@
     return String(s || '').replace(/[\s　]+/g, ' ').replace(/^[\s"'“”:–-]+|[\s"'“”!.,:;–-]+$/g, '').slice(0, 120).trim();
   }
   L.extractCompany = function (m) {
-    var subj = L.decodeEntities(m.subject), snip = L.decodeEntities(m.snippet), r;
+    var subj = L.decodeEntities(m.subject), text = L.decodeEntities(L.mailText(m)).slice(0, 1500), r;
+    r = subj.match(/\bapplication was sent to\s+(.+)$/i) // LinkedIn
+      || text.match(/\bberhasil\s+dikirim(?:kan)?\s+ke\s+(.+?)(?:\s*%%|\.\s+Setiap\b)/i) // Jobstreet
+      || subj.match(/^your application (?:to|for)\s+.+\s+at\s+(.+)$/i)
+      || subj.match(/^your application to\s+([^:]+):\s+\S/i);
+    if (r) return { name: cleanBit(r[1]), confidence: 'high' };
     r = subj.match(/^(.+?)\s*[:：]\s*Position at\b/i);
     if (r) return { name: cleanBit(r[1]), confidence: 'high' };
-    r = subj.match(/\b(?:applying|application|applied)\s+(?:to|at|with)\s+(?:join\s+|the\s+)?(.+?)\s*(?:[!.]|\s[-–/|]\s|$)/i);
-    if (r && !/\b(role|position|job)\b/i.test(r[1])) return { name: cleanBit(r[1]), confidence: 'high' };
+    r = subj.match(/\b(?:applying|application|applied)\s+(?:to|at|with)\s+(?:join\s+|the\s+)?(.+?)\s*(?:[!.](?=\s|$)|\s[-–/|]\s|$)/i);
+    if (r && !/\b(role|position|job|engineer|developer|programmer|designer|craftsperson)\b/i.test(r[1])) return { name: cleanBit(r[1]), confidence: 'high' };
     r = subj.match(/\binterest in\s+(.+?)\s*[!.]?$/i);
     if (r) return { name: cleanBit(r[1]), confidence: 'high' };
-    r = (subj + ' ' + snip).match(/\b(?:role|position|opportunity)\s+at\s+([A-Z0-9][\w.&'’-]*(?:\s+[A-Z0-9][\w.&'’-]*){0,3})/);
+    r = (subj + ' ' + text).match(/\b(?:role|position|opportunity)\s+at\s+([A-Z0-9][\w&'’-]*(?:\.\w+)*(?:\s+[A-Z0-9][\w&'’-]*(?:\.\w+)*){0,3})/);
     if (r) return { name: cleanBit(r[1]), confidence: 'medium' };
     if (m.direction === 'out') { // the sender is the user: use the recipient instead
       var rcpt = L.companyFromEmail((m.to && m.to[0]) || '');
       return { name: rcpt, confidence: 'low' };
     }
+    if (isBoard(m.from)) return { name: '', confidence: 'low' };
     var byName = L.companyFromName(m.fromName);
     if (byName) return { name: byName, confidence: 'medium' };
     var byDomain = L.companyFromEmail(m.from);
@@ -230,11 +241,19 @@
     return { name: '', confidence: 'low' };
   };
   L.extractTitle = function (m) {
-    var subj = L.decodeEntities(m.subject), snip = L.decodeEntities(m.snippet), r;
-    var texts = [snip, subj];
+    var subj = L.decodeEntities(m.subject), raw = L.mailText(m), r;
+    var texts = [L.decodeEntities(raw).slice(0, 1500), subj];
+    r = raw.match(/\bapplication was sent to [^\n]+\n+([^\n]+)\n/i) // LinkedIn puts the role on the next line
+      || raw.match(/^\W*(?:position|role|job title)\s*:\W*(\w[^\n]*)$/im)
+      || texts[0].match(/\blamaran\w*(?: anda| kamu)? untuk posisi\s+(.+?)\s+berhasil\b/i)
+      || subj.match(/^your application (?:to|for)\s+(.+)\s+at\s+.+$/i)
+      || subj.match(/^your application to\s+[^:]+:\s+(.+)$/i);
+    if (r && cleanBit(r[1]).length <= 90) return cleanBit(r[1]);
     var pats = [
+      /\bapplication for the (?:job|position|role) of\s+["“](.+?)["”]/i,
+      /\b(?:apply|applying|applied) for\s+(?:the\s+)?([^.!]{3,90}?)\s+at\s+[A-Z]/,
       /\bposition of\s+(.+?)(?:\.\s|\.$|,\s|\s+We\b|\s+Your\b|\s+Best\b)/i,
-      /\bapplying\s+(?:for|to)\s+(?:the|our)\s+(.+?)\s+(?:role|position|opportunity)\b/i,
+      /\b(?:applying|applied)\s+(?:for|to)\s+(?:the|our)\s+(.+?)\s+(?:role|position|opportunity)\b/i,
       /\bapplication\s+for\s+(?:the\s+)?(.+?)\s+(?:role|position|opportunity)\b/i,
       /\bapplying\s+to\s+(?:the\s+)?(.+?)\s+at\s+[A-Z]/,
       /\breceived your application for\s+(?:the\s+)?(.+?)(?:\s+(?:role|position|opportunity)\b|[,.!]|$)/i,
@@ -245,7 +264,7 @@
     for (var i = 0; i < pats.length; i++) {
       for (var j = 0; j < texts.length; j++) {
         r = texts[j].match(pats[i]);
-        if (r) { var t = cleanBit(r[1]); if (t && t.length > 2 && !/^(a|the|our)\b.*team$/i.test(t)) return t; }
+        if (r) { var t = cleanBit(r[1]); if (t && t.length > 2 && t.length <= 90 && !/^(a|the|our)\b.*team$/i.test(t)) return t; }
       }
     }
     return '';
@@ -253,50 +272,79 @@
 
   var RULES = {
     offer: { subj: /\boffer (letter|of employment)\b|\bjob offer\b|\bpleased to offer\b|\bour offer\b|\bcongratulations\b/i,
-      body: /pleased to offer|(like|happy|delighted) to (extend|offer)|extend(ing)? (you )?an offer|offer of employment|offer letter/i },
+      body: /pleased to offer|(like|happy|delighted) to (extend|offer)|extend(ing)? (you )?an offer|offer of employment|offer(ing)? letter|surat penawaran kerja/i },
+    // strong: a decision about this applicant. body alone ("unfortunately", "many applications") is often boilerplate.
     rejection: { subj: /\bregret\b|\bunfortunately\b|not moving forward/i,
-      body: /regret to inform|unfortunately|not (be )?(moving|proceeding) forward|decided not to (move|proceed|continue)|will not be (moving|proceeding)|other candidates|not (been )?selected|overwhelming number of applications|unable to (offer|move)|position has been filled|no longer (under )?consideration|not (a )?(match|fit) at this time/i,
-      strong: /regret to inform|overwhelming number of applications|decided not to (move|proceed|continue)|not (be )?(moving|proceeding) forward|will not be (moving|proceeding)|position has been filled|not been selected/i },
-    interview: { subj: /\binterview\b|phone screen|intro(ductory)? call|recruiter call|screening call|\bschedule a call\b/i,
-      body: /(invit\w+|schedul\w+|book\w*|confirm\w*)[^.]{0,50}(interview|call with|chat with)|interview (invitation|scheduled|confirmation|with)|your interview|phone screen|select a (time|slot)|calendly\.com|zoom\.us\/j|meet\.google\.com/i },
+      body: /unfortunately|other candidates|not (been )?selected|overwhelming number of applications|unable to offer|position has been filled|not (a )?(match|fit) at this time|mohon maaf/i,
+      strong: new RegExp(['regret to inform', '\\bregretfully\\b', '(decided|chosen|elected) not to (move|proceed|continue|progress|pursue|advance|take)',
+        '\\bnot (be )?(moving|proceeding|progressing|advancing|continuing|taking) (you|your (application|candidacy)|forward|ahead|further|with)\\b',
+        "(unable to|not able to|cannot|can't|won't|will not) (move|proceed|progress|continue) (you|your|forward|further|with)\\b",
+        '(decided|chosen|elected) to (move forward|move ahead|proceed|progress|continue|pursue|go)( ahead)?( with)? (other|another|(a )?different|(the )?candidates? (whose|who|that|with)|more)\\b',
+        '(you|your (application|profile)) (has|have|was|were|are) not (been )?(selected|successful|shortlisted)', 'application (was|has been|is) unsuccessful',
+        'position has been filled', 'no longer (under consideration|being considered|considering)', '(belum|tidak) (lolos|lulus|terpilih|(dapat|bisa) (kami )?(lanjut|melanjut))'].join('|'), 'i') },
+    interview: { subj: /\binterview\b|phone screen|intro(ductory)? call|recruiter call|screening call|\bschedule a call\b|\bwawancara\b/i,
+      body: /(undangan|mengundang|jadwal)[^.]{0,50}(wawancara|interview)|(invit\w+|schedul\w+|book\w*|confirm\w*)[^.]{0,50}(interview|call with|chat with)|interview (invitation|scheduled|confirmation|with)|your interview|phone screen|select a (time|slot)|calendly\.com|zoom\.us\/j|meet\.google\.com/i },
     assessment: { subj: /assessment|coding (challenge|test)|take[- ]home|technical (test|task|exercise)|hackerrank|codility|codesignal/i,
-      body: /assessment|coding (challenge|test)|take[- ]home|technical (test|task|exercise)|hackerrank|codility|codesignal|test link/i },
-    confirmation: { subj: /thank(s| you)( again)? for (applying|your (application|interest)|submitting)|(received|submitted) your application|application (received|submitted)|your application (to|for|was sent)|we have received your application/i,
-      body: /thank(s| you) for (applying|submitting your application)|(we('| ha)ve|we) received your application|application (has been )?(received|submitted)|queued for review/i }
+      body: /assessment|coding (challenge|test)|take[- ]home|technical (test|task|exercise)|hackerrank|codility|codesignal|test link|psikotes|tes (teknis|online)/i },
+    confirmation: { subj: /thank(s| you)( again)? for (applying|your (application|interest)|submitting)|(received|submitted) your application|application (received|submitted)|your application (to|for|was sent)|we have received your application|\blamaran\w*( anda| kamu)? (berhasil|telah|sudah)/i,
+      body: /\blamaran\w*( anda| kamu)?\b[^.]{0,90}(berhasil dikirim|telah (kami |di)?terima)|terima kasih (telah|sudah|atas) (melamar|lamaran)|thank(s| you) for (applying|submitting your application)|(we('| ha)ve|we) received your application|application (has been )?(received|submitted)|queued for review/i }
   };
   var PRIORITY = ['offer', 'rejection', 'interview', 'assessment', 'confirmation'];
-  var IGNORE = /security code|verification code|verify your (email|account)|one[- ]time (code|password)|reset your password|confirm your email|job alert|jobs? (you may|recommended)|newsletter|unsubscribe from/i;
+  var IGNORE = /security code|verification code|verify your (email|account)|one[- ]time (code|password)|reset your password|confirm your email|job alert|jobs? (you may|recommended)|newsletter|unsubscribe from|aktivitas baru pada|telah (ditutup|kedaluwarsa)|\b(interview|candidate|application) experience\b/i;
 
   // Newsletters, digests and marketing mail mention "interview" and "job" a lot but are never about one application.
-  var BULK_SENDER = /^(newsletters?|digest|marketing|promotions?|deals|jobalerts?|job-?alerts?|messages|invitations)[-_.\w]*@/i;
-  var BULK_FOOTER = /you('| a)?re receiving this (email|message)?\s*because you (subscribed|signed up|are subscribed|follow)|manage (your )?(email )?(preferences|subscriptions)|view (this email )?in (your )?browser|unsubscribe from (this|these) (list|emails)/i;
+  // Only unmistakable ones are dropped: real hiring mail also carries "manage preferences" footers.
+  var BULK_SENDER = /^(newsletters?|digest|marketing|promotions?|deals|job-?alerts?)([-_.]?no-?reply)?@|^(updates|notifications)-noreply@linkedin\.com$|@(email\.jobstreet|match\.indeed)\.com$/i;
+  var BULK_FOOTER = /you('| a)?re receiving this (email |message )?because you (are )?subscribed/i;
   L.isBulkMail = function (m) {
     if (BULK_SENDER.test(m.from || '')) return true;
     return !L.isAtsSender(m.from) && BULK_FOOTER.test(m.body || '');
   };
   /* Plain text from an HTML email body: drops style/script, turns tags into spaces, decodes entities. */
   L.htmlToText = function (html) {
-    return L.decodeEntities(String(html || '').replace(/&nbsp;/gi, ' ').replace(/<(style|script|head)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>|<\/(p|div|li|tr|h\d)>/gi, '\n').replace(/<[^>]+>/g, ' ')).replace(/[ \t ]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
+    return String(html || '').replace(/<(style|script|head)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<div[^>]+class="?[^">]*gmail_quote[\s\S]*$/i, '')
+      .replace(/\s*\n\s*/g, ' ').replace(/<br\s*\/?>|<\/(p|div|li|tr|h\d)>/gi, '\n').replace(/<[^>]+>/g, ' ')
+      .split('\n').map(L.decodeEntities).filter(Boolean).join('\n');
   };
+  /* The part of an email its sender wrote, with line breaks: no quoted replies, no "similar jobs" after a LinkedIn divider. */
+  L.mailText = function (m) {
+    var t = String(m.body || m.snippet || '').replace(/\r/g, '').replace(/[\u00ad\u034f\u200b-\u200f\ufeff]/g, '').replace(/[‘’]/g, "'").replace(/^[ \t]*>.*$/gm, '');
+    var cut = t.search(/^[ \t]*(-{2,} ?original message|(on|pada) [^\n]{5,200}(\n[^\n]{0,80})?(wrote|menulis):)/im);
+    if (cut > 20) t = t.slice(0, cut);
+    if (/@linkedin\.com$/i.test(m.from || '')) t = t.split(/^-{5,}/m)[0];
+    return t.split('\n').map(L.decodeEntities).join('\n').replace(/(https?:\/\/[^\s?#]+)\S*/g, '$1');
+  };
+  // "If you are not selected..." and "until the position has been filled" describe a possibility, not a decision.
+  var HEDGE = /\b(if|unless|until|once|whether|in case|as soon as|should (you|your|we)|jika|apabila|bila|kalau)\b/i;
+  function states(sentences, re) {
+    return sentences.some(function (s) { var i = s.search(re); return i >= 0 && !HEDGE.test(s.slice(0, i)); });
+  }
 
   /* msg: {subject, snippet, body?, from, fromName, direction:'in'|'out', to:[...]}. body is the whole email text
      when we have it; the 100-character snippet is only the fallback. */
   L.classifyMessage = function (m) {
-    var subj = L.decodeEntities(m.subject), snip = L.decodeEntities(m.body || m.snippet);
+    var subj = L.decodeEntities(m.subject), short = L.decodeEntities(m.snippet);
+    var sentences = L.mailText(m).split(/[.!?]+\s+|\n\s*\n/).map(L.decodeEntities), snip = sentences.join('. ');
     var out = { kind: 'ignore', confidence: 'low', reasons: [] };
     if (m.direction !== 'out' && L.isBulkMail(m)) { out.reasons.push('newsletter or bulk mail'); return out; }
-    if (IGNORE.test(subj) || (IGNORE.test(snip) && /code/i.test(subj + snip) && /security|verification|one[- ]time/i.test(subj + snip))) return out;
+    if (IGNORE.test(subj) || (IGNORE.test(short) && /code/i.test(subj + short) && /security|verification|one[- ]time/i.test(subj + short))) return out;
+    if (/email_jobs_application_rejected/.test(m.body || '')) { // LinkedIn says so only in its tracking links
+      return { kind: 'rejection', confidence: 'medium', reasons: ['LinkedIn rejection template'] };
+    }
 
-    var scores = {};
+    var scores = {}, inBody = {};
+    var rejected = states(sentences, RULES.rejection.strong);
     PRIORITY.forEach(function (k) {
       var sc = 0, r = RULES[k];
+      inBody[k] = states(sentences, r.body);
       if (r.subj.test(subj)) sc += 3;
-      if (r.body.test(snip)) sc += (r.strong && r.strong.test(snip)) ? 4 : 1;
+      if (k === 'rejection' && rejected) sc += 4;
+      else if (inBody[k]) sc += 1;
       if (k === 'interview' && /selected for an interview|if you are selected|be selected for an interview/i.test(snip)) sc = Math.max(0, sc - 1);
       scores[k] = sc;
     });
     // a rejection that opens with "thank you for applying" is still a rejection
-    if (scores.rejection >= 4) { scores.confirmation = 0; scores.interview = 0; scores.assessment = 0; }
+    if (rejected) { scores.confirmation = 0; scores.interview = 0; scores.assessment = 0; }
     // confirmation wording must not be read as a strong offer/interview signal
     if (scores.confirmation >= 3 && scores.interview <= 1) scores.interview = 0;
     if (scores.confirmation >= 3 && scores.offer < 3) scores.offer = 0;
@@ -313,7 +361,7 @@
     }
     if (!best) {
       var personal = !L.isAtsSender(m.from) && !/no-?reply|noreply|notification/i.test(m.from || '');
-      if (personal && /recruiter|talent acquisition|hiring manager|your (profile|background|application)|opportunity at|role at/i.test(subj + ' ' + snip)) {
+      if (personal && /recruiter|talent acquisition|hiring manager|your (profile|background|application)|opportunity at|role at/i.test(subj + ' ' + (short || snip.slice(0, 200)))) {
         out.kind = 'recruiter'; out.confidence = 'medium'; out.reasons.push('personal sender with hiring wording');
       }
       return out;
@@ -324,7 +372,9 @@
     if (scores[best] >= 3 && margin >= 2 && !others.length) out.confidence = 'high';
     else if (scores[best] >= 1 && margin >= 1) out.confidence = 'medium';
     else out.confidence = 'low';
-    if (best === 'rejection' && scores.rejection === 3 && !RULES.rejection.strong.test(snip) && !/regret|not moving forward/i.test(subj)) out.confidence = 'medium';
+    // Only high confidence changes a status by itself, so it takes more than a subject line, and no mixed message.
+    var subjectOnly = best !== 'confirmation' && !inBody[best] && !(best === 'rejection' && rejected);
+    if (out.confidence === 'high' && (subjectOnly || (rejected && RULES.interview.subj.test(subj)))) out.confidence = 'medium';
     out.reasons.push('scores ' + JSON.stringify(scores));
     return out;
   };
@@ -338,7 +388,7 @@
     var phrases = ['"thank you for applying"', '"thanks for applying"', '"your application"', '"received your application"',
       '"application for"', '"regret to inform"', '"not moving forward"', '"interview"', '"assessment"',
       '"coding challenge"', '"take-home"', '"next steps"', '"candidacy"', '"job offer"', '"offer letter"',
-      '"talent acquisition"', '"recruiter"'];
+      '"talent acquisition"', '"recruiter"', 'lamaran', 'lamaranmu', 'wawancara', 'psikotes', 'melamar'];
     var q = '-category:promotions -category:social -from:newsletters-noreply@linkedin.com -in:spam ' +
       '(from:(' + ats.join(' OR ') + ') OR ' + phrases.join(' OR ') + ' OR (in:sent (application OR applying OR resume OR CV)))';
     if (opts.after) q += ' after:' + opts.after;
@@ -355,6 +405,12 @@
     interview: { status: 'Interviewing', stage: 'Interview Scheduled', milestone: 'interview' },
     assessment: { status: 'Assessment', stage: 'Technical Assessment', milestone: 'assessment' },
     offer: { status: 'Offer', stage: 'Offer Received', milestone: 'offer' }
+  };
+  var GHOSTED = 'No Response / Ghosted';
+  /* Set by hand, so email sync must not change it. Jobs added from Discoveries stay open to email until their status is edited. */
+  L.statusLocked = function (app) {
+    var manual = L.parseJSON(app.manual_fields, []);
+    return manual.indexOf('status') >= 0 || manual.indexOf('stage') >= 0 || (app.status_source === 'manual' && !app.discovery_id);
   };
   var RANK = { Active: 1, Interviewing: 3, Assessment: 2, Offer: 5, Hired: 6 };
 
@@ -389,8 +445,8 @@
     if (target && m.confidence !== 'low') addMs(target.milestone);
     if (target) {
       var cur = app.status || 'Active';
-      var statusLocked = app.status_source === 'manual' || manual.indexOf('status') >= 0 || manual.indexOf('stage') >= 0;
-      var terminal = L.TERMINAL_STATUSES.indexOf(cur) >= 0;
+      var statusLocked = L.statusLocked(app);
+      var terminal = L.TERMINAL_STATUSES.indexOf(cur) >= 0 && cur !== GHOSTED; // a reply reopens a silent application
       var same = cur === target.status;
       var downgrade = !terminal && RANK[cur] && RANK[target.status] && RANK[target.status] < RANK[cur] && m.kind !== 'rejection';
       if (m.confidence !== 'high') {
@@ -414,7 +470,7 @@
         }
       }
     } else if (m.kind === 'confirmation') {
-      if ((app.stage === 'Applied' || !app.stage) && manual.indexOf('stage') < 0 && app.status_source !== 'manual') {
+      if ((app.stage === 'Applied' || !app.stage) && !L.statusLocked(app)) {
         patch.stage = 'Application Received'; patch.last_status_update = app.last_status_update || date;
       }
     } else if (m.kind === 'recruiter' && m.confidence !== 'high') {
@@ -433,8 +489,11 @@
 
   // ---------------------------------------------------------------- application matching
   L.findApplication = function (apps, m) {
-    var live = apps.filter(function (a) { return a.id; });
-    var threads = live.filter(function (a) { return L.parseJSON(a.gmail_threads, []).indexOf(m.thread_id) >= 0; });
+    var isNew = m.isNewApplicationKind;
+    // A new confirmation must not disappear into an archived application.
+    var live = apps.filter(function (a) { return a.id && !(isNew && L.parseBool(a.archived)); });
+    // Job boards reuse one subject, so Gmail threads unrelated employers together.
+    var threads = isNew && isBoard(m.from) ? [] : live.filter(function (a) { return L.parseJSON(a.gmail_threads, []).indexOf(m.thread_id) >= 0; });
     var company = L.normCompany(m.company);
     var pool = threads.length ? threads : (company ? live.filter(function (a) { return L.normCompany(a.company) === company; }) : []);
     if (!pool.length) return { app: null, ambiguous: false };
@@ -442,7 +501,9 @@
       var best = null, bs = 0;
       pool.forEach(function (a) { var s = L.titleSimilarity(a.title, m.title); if (s > bs) { bs = s; best = a; } });
       if (best && bs >= 0.5) return { app: best, ambiguous: false };
-      if (threads.length === 1 && !m.isNewApplicationKind) return { app: threads[0], ambiguous: false };
+      if (threads.length === 1 && !isNew) return { app: threads[0], ambiguous: false };
+      var current = pool.filter(function (a) { return !L.parseBool(a.archived); });
+      if (!isNew && current.length === 1 && !current[0].title) return { app: current[0], ambiguous: false };
       return { app: null, ambiguous: false };
     }
     var open = pool.filter(function (a) { return !L.parseBool(a.archived); });
@@ -481,7 +542,6 @@
       if (!app && isNewKind && m.company) {
         var id = L.makeId('app');
         var reasons = [];
-        if (!m.title) reasons.push('Job title was not in the email');
         if (m.companyConfidence === 'low') reasons.push('Company was guessed from the sender address');
         app = {
           id: id, company: m.company, title: m.title || '', location: '', work_arrangement: '', employment_type: '', salary: '',
@@ -512,7 +572,7 @@
         return;
       }
       if (!app) {
-        rec.review = m.kind !== 'confirmation' && m.kind !== 'applied_sent';
+        rec.review = m.kind !== 'applied_sent'; // a confirmation lands here only when no company could be read
         emailRows.push(rec);
         return;
       }
@@ -727,7 +787,7 @@
   };
 
   // ---------------------------------------------------------------- follow-up helpers (Job Desk on Pages)
-  L.GHOST_DAYS = 30;
+  L.GHOST_DAYS = 60;
   /* Stage to show after a status change: keep the current stage if it belongs to the new status. */
   L.defaultStageFor = function (status, stage) {
     if (stage && L.STAGE_TO_PRIMARY[stage] === status) return stage;
@@ -738,14 +798,30 @@
     var ds = [a.applied_at, a.last_email_at, a.last_status_update].map(L.parseDate).filter(Boolean);
     return ds.length ? new Date(Math.max.apply(null, ds.map(Number))) : null;
   };
-  /* Open applications silent for more than `days`. Only suggested to the user, never applied automatically. */
-  L.ghostCandidates = function (apps, now, days) {
-    var cutoff = now.getTime() - (days || L.GHOST_DAYS) * 86400000;
+  /* Active applications with no news for GHOST_DAYS. The daily sync marks them as ghosted. */
+  L.ghostCandidates = function (apps, now) {
+    var cutoff = now.getTime() - L.GHOST_DAYS * 86400000;
     return apps.filter(function (a) {
-      if (L.parseBool(a.archived) || (a.status !== 'Active' && a.status !== 'On Hold')) return false;
+      if (L.parseBool(a.archived) || a.status !== 'Active') return false;
       var last = L.lastActivityAt(a);
       return !!last && last.getTime() < cutoff;
     });
+  };
+  /* Drops any manual lock on the status: the machine set this one, so a reply may change it again. */
+  L.ghostPatch = function (app, nowISO) {
+    return { status: GHOSTED, stage: GHOSTED, status_source: 'auto', last_status_update: nowISO, updated_at: nowISO,
+      manual_fields: L.parseJSON(app.manual_fields, []).filter(function (k) { return k !== 'status' && k !== 'stage'; }) };
+  };
+  /* The status an email of this kind points to, '' when none. */
+  L.statusForKind = function (kind) { return KIND_TARGET[kind] ? KIND_TARGET[kind].status : ''; };
+  /* The status an unclear email pointed to, read back from the review reason it left. */
+  L.suggestedStatus = function (reason) {
+    var r = /suggests (\w+)/.exec(reason || ''), k = /looks like "(\w+)"/.exec(reason || '');
+    return r ? r[1] : (k ? L.statusForKind(k[1]) : '');
+  };
+  /* Flagged for the person. A missing job title alone is not worth asking about (rows from before that rule still carry it). */
+  L.needsReview = function (app) {
+    return L.parseBool(app.needs_review) && app.review_reason !== 'Job title was not in the email';
   };
   /* A confirmation email for a job the scheduled search found: same company, and a similar title
      (or no title in the email and only one open discovery at that company). */
@@ -768,9 +844,8 @@
     var weekAgo = now.getTime() - 7 * 86400000;
     var rank = { Offer: 0, Interviewing: 1, Assessment: 2 };
     return {
-      reviewApps: live.filter(function (a) { return L.parseBool(a.needs_review); }),
+      reviewApps: live.filter(L.needsReview),
       reviewEmails: (data.emails || []).filter(function (e) { return L.parseBool(e.review) && !e.app_id; }),
-      ghosts: L.ghostCandidates(live, now).filter(function (a) { return !L.parseBool(a.needs_review); }),
       upcoming: L.upcomingEvents(live, now, 8),
       inMotion: live.filter(function (a) { return rank[a.status] !== undefined; })
         .sort(function (a, b) { return rank[a.status] - rank[b.status] || String(b.last_status_update).localeCompare(String(a.last_status_update)); }),

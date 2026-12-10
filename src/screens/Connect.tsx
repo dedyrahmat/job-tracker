@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react';
 import { ApiError, call, type Connection } from '../api';
-import { Icon } from '../ui';
 
 // The token is sent to this URL, so only accept an Apps Script web-app address.
 const SCRIPT_URL = /^https:\/\/script\.google\.com\/(?:a\/macros\/[^/]+|macros)\/s\/[\w-]+\/exec$/;
@@ -25,17 +24,12 @@ export function Connect({ message, onConnected }: { message?: string; onConnecte
   }
 
   return (
-    <div className="connect">
-      <header className="bar"><span className="logo"><span className="logo-mark" aria-hidden="true">J</span>Job Desk</span></header>
-      <section className="band band-connect" aria-labelledby="connect-title">
-        <div className="gate"><span className="pic pic-lg"><Icon name="link" size={40} /></span></div>
-        <div className="band-text">
-          <h1 id="connect-title">Connect Job Desk to your sheet</h1>
-          <p>The URL and token stay in this browser and go only to your own Apps Script.</p>
-        </div>
-      </section>
+    <main className="connect">
+      <span className="logo"><span className="logo-mark" aria-hidden="true">J</span>Job Desk</span>
+      <h1>Connect Job Desk to your sheet</h1>
+      <p>The URL and token stay in this browser and go only to your own Apps Script.</p>
       <div className="connect-cols">
-        <form className="pnl connect-form" onSubmit={submit}>
+        <form className="card connect-form" onSubmit={submit}>
           <label className="field"><span>Web-app URL</span>
             <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} required placeholder="https://script.google.com/macros/s/…/exec" autoComplete="off" spellCheck={false} />
           </label>
@@ -45,7 +39,7 @@ export function Connect({ message, onConnected }: { message?: string; onConnecte
           {error && <p className="error" role="alert">{error}</p>}
           <button className="btn btn-primary" disabled={busy}>{busy ? 'Checking…' : 'Connect'}</button>
         </form>
-        <div className="pnl connect-help">
+        <div className="card connect-help">
           <h2>Where to find them</h2>
           <ol>
             <li><b>Token:</b> open the sheet's Apps Script editor, run <code>setup()</code> once, and copy the token from the execution log.</li>
@@ -54,6 +48,6 @@ export function Connect({ message, onConnected }: { message?: string; onConnecte
           </ol>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

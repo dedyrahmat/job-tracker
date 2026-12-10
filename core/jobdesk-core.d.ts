@@ -25,7 +25,7 @@ export interface Data { apps: App[]; discs: Discovery[]; emails: Email[]; activi
 export interface AppEvent { type: string; title: string; start?: string; deadline?: string }
 export interface Upcoming { app: App; event: AppEvent; when: Date }
 export interface Digest {
-  reviewApps: App[]; reviewEmails: Email[]; ghosts: App[]; upcoming: Upcoming[]; inMotion: App[]; newDiscoveries: Discovery[]; recentChanges: Activity[];
+  reviewApps: App[]; reviewEmails: Email[]; upcoming: Upcoming[]; inMotion: App[]; newDiscoveries: Discovery[]; recentChanges: Activity[];
 }
 export interface Metrics {
   total: number; active: number; interviews: number; assessments: number; offers: number; rejections: number; responded: number;
@@ -54,7 +54,11 @@ export interface Core {
   pipelineCounts(apps: App[]): { status: string; count: number }[];
   milestonesFor(app: App): string[];
   lastActivityAt(app: App): Date | null;
-  ghostCandidates(apps: App[], now: Date, days?: number): App[];
+  ghostCandidates(apps: App[], now: Date): App[];
+  statusLocked(app: App): boolean;
+  statusForKind(kind: string): string;
+  suggestedStatus(reason: string): string;
+  needsReview(app: App): boolean;
   todayDigest(data: Data, now: Date): Digest;
   upcomingEvents(apps: App[], now: Date, limit?: number): Upcoming[];
   findDuplicateApplication(apps: App[], company: string, title: string): App | null;

@@ -1,90 +1,131 @@
 import { useState } from 'react';
+import { ApiError, type Action } from './api';
 import { JT, type App, type Digest, type Email } from './core';
-import { live, useDesk } from './desk';
-import type { Action } from './api';
-import { daysSince, Icon, SignTitle } from './ui';
-import { href } from './useData';
+import { live, useChange, useDesk } from './desk';
+import { emailUrl, Icon, shortStatus } from './ui';
+import { href, type RunOptions } from './useData';
 
-/** The review queue: unmatched emails, flagged applications and 30-day silences. Every item ends in a decision. */
-export function NeedsYou({ digest, id }: { digest: Digest; id?: string }) {
-  const { data, run, now, notify } = useDesk();
-  const [working, setWorking] = useState('');
-  const [attaching, setAttaching] = useState('');
-  const count = digest.reviewEmails.length + digest.reviewApps.length + digest.ghosts.length;
+const FIRST = 5;
 
-  async function act(key: string, action: Action, done: string) {
-    setWorking(key);
-    const res = await run(action);
-    setWorking('');
-    if (!(res instanceof Error)) notify(done);
-  }
-  const busy = (key: string) => working === key;
-
+/** What the app could not work out alone. Each row is one question with the best guess as the first button. */
+export function NeedsYou({ digest }: { digest: Digest }) {
+  const [all, setAll] = useState(false);
+  const rows = [
+    ...digest.reviewEmails.map((e) => <EmailRow key={e.message_id} email={e} />),
+    ...digest.reviewApps.map((a) => <AppRow key={a.id} app={a} />),
+  ];
   return (
-    <section className="needs" aria-labelledby={id}>
-      <SignTitle icon="alert" id={id}>Needs you · {count}</SignTitle>
-      {count === 0 && <p className="empty">Nothing needs you. Gmail is checked every morning at 07:00 WIB.</p>}
-      <ul className="rv-list">
-        {digest.reviewEmails.map((e) => (
-          <li className="rv" key={e.message_id}>
-            <b>{e.subject || '(no subject)'}</b>
-            <p>{e.company_guess || e.from} · not matched to an application</p>
-            {attaching === e.message_id
-              ? <AttachForm email={e} apps={live(data.apps)} busy={busy(e.message_id)} onCancel={() => setAttaching('')}
-                  onAttach={(appId) => act(e.message_id, { action: 'review', op: 'attachEmail', messageId: e.message_id, appId }, 'Email attached.')} />
-              : <div className="actions">
-                  <button className="btn btn-primary" onClick={() => setAttaching(e.message_id)} disabled={!!working}>Attach to…</button>
-                  <button className="btn" disabled={!!working} onClick={() => act(e.message_id, { action: 'review', op: 'ignoreEmail', messageId: e.message_id }, 'Email ignored.')}>
-                    {busy(e.message_id) ? 'Working…' : 'Ignore'}</button>
-                  {e.view_url && <a className="btn btn-quiet" href={e.view_url} target="_blank" rel="noreferrer"><Icon name="mail" size={14} />Open email</a>}
-                </div>}
-          </li>
-        ))}
-        {digest.reviewApps.map((a) => (
-          <li className="rv" key={a.id}>
-            <b>{a.company}{a.title ? ' · ' + a.title : ''}</b>
-            <p>{a.review_reason || 'Check that this application looks right.'}</p>
-            <div className="actions">
-              <a className="btn btn-primary" href={href('applications/' + a.id)}>Check it</a>
-              <button className="btn" disabled={!!working} onClick={() => act(a.id, { action: 'review', op: 'clear', appId: a.id }, a.company + ' marked as checked.')}>
-                {busy(a.id) ? 'Working…' : 'Looks right'}</button>
-            </div>
-          </li>
-        ))}
-        {digest.ghosts.map((a) => (
-          <li className="rv" key={a.id}>
-            <b>{a.company}{a.title ? ' · ' + a.title : ''}</b>
-            <p>No word for {daysSince(JT.lastActivityAt(a), now)} days. Mark as ghosted?</p>
-            <div className="actions">
-              <button className="btn btn-primary" disabled={!!working}
-                onClick={() => act(a.id + ':g', { action: 'updateApplication', id: a.id, changes: { status: 'No Response / Ghosted' } }, a.company + ' marked as ghosted.')}>
-                {busy(a.id + ':g') ? 'Working…' : 'Mark ghosted'}</button>
-              <button className="btn" disabled={!!working} onClick={() => act(a.id, { action: 'review', op: 'stillActive', appId: a.id }, a.company + ' kept active for another 30 days.')}>
-                {busy(a.id) ? 'Working…' : 'Still active'}</button>
-            </div>
-          </li>
-        ))}
-      </ul>
+    <section className="card" aria-labelledby="needs">
+      <h2 id="needs" className="card-title">Needs you{rows.length > 0 && <em>{rows.length}</em>}</h2>
+      {rows.length === 0
+        ? <p className="empty">Nothing needs you. Gmail is checked every morning at 07:00.</p>
+        : <ul className="rows">{all ? rows : rows.slice(0, FIRST)}</ul>}
+      {rows.length > FIRST && <button className="link-btn" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button>}
     </section>
   );
 }
 
-function AttachForm({ email, apps, busy, onAttach, onCancel }: { email: Email; apps: App[]; busy: boolean; onAttach: (id: string) => void; onCancel: () => void }) {
-  const guess = email.company_guess ? JT.normCompany(email.company_guess) : '';
-  const sorted = [...apps].sort((a, b) => a.company.localeCompare(b.company));
-  const [appId, setAppId] = useState(() => sorted.find((a) => guess && JT.normCompany(a.company) === guess)?.id || '');
-  const fieldId = 'attach-' + email.message_id;
+const titled = (a: App) => a.company + (a.title ? ', ' + a.title : '');
+
+/** The application an unmatched email is most likely about: same company name, then the closest job title. */
+function guessApp(e: Email, apps: App[]): App | null {
+  const company = JT.normCompany(e.company_guess || '');
+  const text = ` ${e.subject} ${e.snippet} `.toLowerCase();
+  const pool = apps.filter((a) => {
+    const c = JT.normCompany(a.company);
+    return c && (c === company || (c.length > 3 && text.includes(' ' + c + ' ')));
+  });
+  const score = (a: App) => JT.titleSimilarity(a.title, e.title_guess || e.subject) + (JT.OPEN_STATUSES.includes(a.status) ? 1 : 0);
+  return pool.sort((a, b) => score(b) - score(a))[0] ?? null;
+}
+
+function useAct() {
+  const { run, notify } = useDesk();
+  return async (action: Action, done: string, optimistic: RunOptions['optimistic']) => {
+    const res = await run(action, { optimistic });
+    if (!(res instanceof ApiError)) notify(done);
+  };
+}
+
+function EmailRow({ email: e }: { email: Email }) {
+  const { data } = useDesk();
+  const act = useAct();
+  const apps = live(data.apps);
+  const guess = guessApp(e, apps);
+  const [choosing, setChoosing] = useState(false);
+  const [appId, setAppId] = useState('');
+  const status = JT.statusForKind(e.kind);
+  const url = emailUrl(e);
+
+  const link = (id: string) => act({ action: 'review', op: 'attachEmail', messageId: e.message_id, appId: id },
+    'Linked to ' + (apps.find((a) => a.id === id)?.company || 'the application') + '.',
+    (d) => ({ emails: d.emails.map((x) => (x.message_id === e.message_id ? { ...x, app_id: id, review: 'FALSE' } : x)) }));
+  const ignore = () => act({ action: 'review', op: 'ignoreEmail', messageId: e.message_id }, 'Email ignored.',
+    (d) => ({ emails: d.emails.map((x) => (x.message_id === e.message_id ? { ...x, review: 'FALSE' } : x)) }));
+
   return (
-    <form className="attach" onSubmit={(ev) => { ev.preventDefault(); if (appId) onAttach(appId); }}>
-      <label htmlFor={fieldId}>Which application is this email about?</label>
-      <select id={fieldId} value={appId} onChange={(ev) => setAppId(ev.target.value)} required>
-        <option value="">Choose an application</option>
-        {sorted.map((a) => <option key={a.id} value={a.id}>{a.company}{a.title ? ' · ' + a.title : ''}</option>)}
-      </select>
-      <div className="actions">
-        <button className="btn btn-primary" disabled={!appId || busy}>{busy ? 'Attaching…' : 'Attach'}</button>
-        <button type="button" className="btn" onClick={onCancel} disabled={busy}>Cancel</button>
+    <li className="row">
+      <span className="row-icon"><Icon name="mail" /></span>
+      <div className="row-main">
+        {url ? <a className="strong" href={url} target="_blank" rel="noreferrer" title="Open in Gmail">{e.subject || '(no subject)'}</a> : <b>{e.subject}</b>}
+        <p>{guess ? <>Looks like <b>{titled(guess)}</b>{status && status !== guess.status && <>. Linking marks it {shortStatus(status)}</>}</>
+          : <>From {e.company_guess || e.from}. Which application is it about?</>}</p>
       </div>
-    </form>
+      {choosing || !guess ? (
+        <form className="actions" onSubmit={(ev) => { ev.preventDefault(); if (appId) link(appId); }}>
+          <select className="pick" aria-label="Application for this email" value={appId} onChange={(ev) => setAppId(ev.target.value)} required>
+            <option value="">Choose application</option>
+            {[...apps].sort((a, b) => a.company.localeCompare(b.company)).map((a) => <option key={a.id} value={a.id}>{titled(a)}</option>)}
+          </select>
+          <button className="btn btn-primary" disabled={!appId}>Link it</button>
+          {guess
+            ? <button type="button" className="btn" onClick={() => setChoosing(false)}>Cancel</button>
+            : <button type="button" className="btn" onClick={ignore}>Ignore</button>}
+        </form>
+      ) : (
+        <div className="actions">
+          <button className="btn btn-primary" onClick={() => link(guess.id)}>Yes, link it</button>
+          <button className="btn" onClick={() => setChoosing(true)}>Another</button>
+          <button className="btn" onClick={ignore}>Ignore</button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function AppRow({ app: a }: { app: App }) {
+  const { data } = useDesk();
+  const act = useAct();
+  const change = useChange();
+  const suggested = JT.suggestedStatus(a.review_reason);
+  const status = suggested !== a.status ? suggested : '';
+  const email = data.emails.filter((e) => e.app_id === a.id && JT.parseBool(e.review)).sort((x, y) => String(y.date).localeCompare(String(x.date)))[0];
+  const url = email ? emailUrl(email) : '';
+
+  const clear = (done: string) => act({ action: 'review', op: 'clear', appId: a.id }, done,
+    (d) => ({ apps: d.apps.map((x) => (x.id === a.id ? { ...x, needs_review: 'FALSE', review_reason: '' } : x)) }));
+
+  return (
+    <li className="row">
+      <span className="row-icon"><Icon name="applications" /></span>
+      <div className="row-main">
+        <a className="strong" href={href('applications/' + a.id)}>{titled(a)}</a>
+        <p>
+          {status ? <>An email may mean <b>{shortStatus(status)}</b>. It is marked {shortStatus(a.status)} now.</>
+            : /^Company was guessed/.test(a.review_reason) ? 'Is the company name right? It was guessed from the email address.'
+            : a.review_reason || 'Check that this looks right.'}
+          {url && <> <a href={url} target="_blank" rel="noreferrer">Read the email</a></>}
+        </p>
+      </div>
+      <div className="actions">
+        {status ? <>
+          <button className="btn btn-primary" onClick={() => change([{ id: a.id, changes: { status } }], `${a.company} marked ${shortStatus(status)}.`)}>Mark {shortStatus(status)}</button>
+          <button className="btn" onClick={() => clear(`${a.company} left as ${shortStatus(a.status)}.`)}>Ignore</button>
+        </> : <>
+          <button className="btn btn-primary" onClick={() => clear(a.company + ' checked.')}>Looks right</button>
+          <a className="btn" href={href('applications/' + a.id, { edit: 'company' })}>Fix it</a>
+        </>}
+      </div>
+    </li>
   );
 }

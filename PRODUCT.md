@@ -31,15 +31,15 @@ The tracker is fed by the user's own inbox and their own scheduled job search, n
 
 ## Capabilities and Constraints
 
-- Screens: Today, Applications (board, table, detail panel), Discoveries, Activity (log and review queue), a small settings panel.
+- Screens: Dashboard (key numbers, review queue, dates, recent changes; the full activity log behind it), Applications (one list with a detail panel), Discoveries, a small sync panel.
 - Manual edits always win: a field edited by hand is never overwritten by email sync.
-- Never invent a status: low-confidence emails go to review; silent applications (30+ days) are only suggested as ghosted.
+- Never invent a status: low-confidence emails go to review; the one exception is an Active application silent for 60 days, which is marked ghosted automatically, with Undo, and reopens when a reply arrives.
 - Archive, never hard-delete.
 - Access is a per-device API token; the site and its repository are public, so nothing personal may be committed.
 
 ## Brand Commitments
 
-Name: **Job Desk**. No other brand assets or visual commitments; the look is chosen fresh.
+Name: **Job Desk**. The user chose a familiar dashboard: rounded cards, one blue accent, coloured status labels, dark mode only.
 
 ## Evidence on Hand
 

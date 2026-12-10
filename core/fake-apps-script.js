@@ -27,7 +27,7 @@ export function createFakeAppsScript(JT, data, gmailThreads = []) {
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (s) => ({ text: s, setMimeType() { return this; } }) },
     Utilities: {
       getUuid: () => 'uuid',
-      base64DecodeWebSafe: (s) => Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)),
+      base64DecodeWebSafe: (s) => { if (typeof s !== 'string') throw new Error('Could not decode string.'); return Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)); },
       newBlob: (bytes) => ({ getDataAsString: () => new TextDecoder().decode(Uint8Array.from(bytes)) })
     },
     ScriptApp: { getProjectTriggers: () => [], deleteTrigger: () => {}, newTrigger: () => ({}) },
