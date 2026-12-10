@@ -132,7 +132,8 @@ function setSettings_(values) {
 // ------------------------------------------------------------------ actions
 function load_() {
   const tab = (n) => readTab_(n).rows;
-  return { apps: tab('Applications'), discs: tab('Discoveries'), emails: tab('Emails'), activity: tab('Activity').slice(-300).reverse(), settings: tab('Settings') };
+  return { apps: tab('Applications'), discs: tab('Discoveries'), emails: tab('Emails'), activity: tab('Activity').slice(-300).reverse(), settings: tab('Settings'),
+    account: PropertiesService.getScriptProperties().getProperty('GMAIL_ADDRESS') || '' };
 }
 
 function cleanChanges_(changes) {
@@ -397,6 +398,6 @@ function normalizeMessage_(m, threadId, me) {
     direction: (m.labelIds || []).indexOf('SENT') >= 0 ? 'out' : 'in',
     from: addr(from), fromName: /</.test(from) ? from.replace(/<.*$/, '').replace(/"/g, '').trim() : '',
     to: String(h.to || '').split(',').map(addr).filter(Boolean), subject: h.subject || '', snippet: m.snippet || '', body: bodyText_(m.payload).slice(0, 30000),
-    view_url: 'https://mail.google.com/mail/' + (me ? '?authuser=' + encodeURIComponent(me) : '') + '#all/' + tid
+    view_url: JT.gmailUrl(me, tid)
   };
 }

@@ -21,7 +21,7 @@ export interface Email extends Row {
 export interface Activity extends Row { id: string; ts: string; type: string; source: string; ref_type: string; ref_id: string; summary: string; detail: string }
 export interface Setting extends Row { key: string; value: string; updated_at: string }
 
-export interface Data { apps: App[]; discs: Discovery[]; emails: Email[]; activity: Activity[]; settings: Setting[] }
+export interface Data { apps: App[]; discs: Discovery[]; emails: Email[]; activity: Activity[]; settings: Setting[]; account?: string }
 export interface AppEvent { type: string; title: string; start?: string; deadline?: string }
 export interface Upcoming { app: App; event: AppEvent; when: Date }
 export interface Digest {
@@ -44,6 +44,7 @@ export interface Core {
   dayKey(d: Date): string;
   endOfDay(v: unknown): Date | null;
   normCompany(s: string): string;
+  gmailUrl(account: string | undefined, threadId: string): string;
   titleSimilarity(a: string, b: string): number;
   defaultStageFor(status: string, stage?: string): string;
   filterApps(list: App[], f: Record<string, string>): App[];

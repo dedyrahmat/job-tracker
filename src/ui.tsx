@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { JT, type Activity, type Email } from './core';
+import { useDesk } from './desk';
 
 // ------------------------------------------------------------------ time: the sheet stores +07:00, so labels are always Jakarta time
 const TZ = 'Asia/Jakarta';
@@ -114,15 +115,17 @@ export function proofEmail(a: Activity, emails: Email[]): Email | null {
   return id ? emails.find((e) => e.message_id === id) || null : null;
 }
 
-/** Gmail link for an email; older rows saved no link, so fall back to the thread ID. */
-export function emailUrl(e: Email): string {
-  return e.view_url || (e.thread_id ? 'https://mail.google.com/mail/#all/' + encodeURIComponent(e.thread_id) : '');
+/** Gmail link for an email, in the mailbox the sync reads: the browser may be signed in to several accounts. Built from the thread, so older rows work too. */
+export function emailUrl(e: Email, account?: string): string {
+  return JT.gmailUrl(account, e.thread_id) || e.view_url;
 }
 
 export function ProofLink({ email, label = 'Email' }: { email: Email | null; label?: string }) {
+  const { data } = useDesk();
   if (!email) return null;
-  return emailUrl(email)
-    ? <a className="by" href={emailUrl(email)} target="_blank" rel="noreferrer" title={email.subject}><Icon name="mail" size={14} />{label}</a>
+  const url = emailUrl(email, data.account);
+  return url
+    ? <a className="by" href={url} target="_blank" rel="noreferrer" title={email.subject}><Icon name="mail" size={14} />{label}</a>
     : <span className="by" title={email.subject}><Icon name="mail" size={14} />{label}</span>;
 }
 

@@ -9,6 +9,13 @@ const NOW = new Date('2026-12-09T03:00:00Z');
 const msg = (o) => Object.assign({ message_id: 'mx' + Math.random().toString(36).slice(2, 7), thread_id: 'th_new', date: L.toISO(NOW),
   direction: 'in', from: 'no-reply@ashbyhq.com', fromName: '', to: [], view_url: '' }, o);
 
+test('Gmail links pick the mailbox and the conversation', () => {
+  assert.equal(L.gmailUrl('me@example.com', '19ab'), 'https://mail.google.com/mail/u/me@example.com/#all/19ab');
+  assert.equal(L.gmailUrl('', '19ab'), 'https://mail.google.com/mail/#all/19ab');
+  assert.equal(L.gmailUrl('not an address/x', '19ab'), 'https://mail.google.com/mail/#all/19ab');
+  assert.equal(L.gmailUrl('me@example.com', ''), '');
+});
+
 test('classifier reads the common hiring emails', () => {
   const k = (subject, snippet, from) => L.classifyMessage({ subject, snippet, from: from || 'jobs@acme.example', direction: 'in' });
   assert.deepEqual(k('Update on your application to Acme', 'Thank you for applying. Unfortunately, we have decided not to move forward with your application.'),

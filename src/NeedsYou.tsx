@@ -55,7 +55,7 @@ function EmailRow({ email: e }: { email: Email }) {
   const [choosing, setChoosing] = useState(false);
   const [appId, setAppId] = useState('');
   const status = JT.statusForKind(e.kind);
-  const url = emailUrl(e);
+  const url = emailUrl(e, data.account);
 
   const link = (id: string) => act({ action: 'review', op: 'attachEmail', messageId: e.message_id, appId: id },
     'Linked to ' + (apps.find((a) => a.id === id)?.company || 'the application') + '.',
@@ -100,7 +100,7 @@ function AppRow({ app: a }: { app: App }) {
   const suggested = JT.suggestedStatus(a.review_reason);
   const status = suggested !== a.status ? suggested : '';
   const email = data.emails.filter((e) => e.app_id === a.id && JT.parseBool(e.review)).sort((x, y) => String(y.date).localeCompare(String(x.date)))[0];
-  const url = email ? emailUrl(email) : '';
+  const url = email ? emailUrl(email, data.account) : '';
 
   const clear = (done: string) => act({ action: 'review', op: 'clear', appId: a.id }, done,
     (d) => ({ apps: d.apps.map((x) => (x.id === a.id ? { ...x, needs_review: 'FALSE', review_reason: '' } : x)) }));

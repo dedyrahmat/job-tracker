@@ -379,6 +379,15 @@
     return out;
   };
 
+  // ---------------------------------------------------------------- Gmail link
+  /* The conversation in the right mailbox. /u/<address>/ picks that account among several signed in to the browser;
+     without an address Gmail opens whichever account is first. Gmail cannot link to one message inside a conversation. */
+  L.gmailUrl = function (account, threadId) {
+    if (!threadId) return '';
+    var who = /^[^\s@/?#]+@[^\s@/?#]+$/.test(account || '') ? 'u/' + account.replace(/[^\w.@+-]/g, encodeURIComponent) + '/' : '';
+    return 'https://mail.google.com/mail/' + who + '#all/' + encodeURIComponent(threadId);
+  };
+
   // ---------------------------------------------------------------- Gmail search query
   L.buildGmailQuery = function (opts) {
     opts = opts || {};

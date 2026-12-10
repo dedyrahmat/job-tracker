@@ -193,7 +193,7 @@ export function AppDetail({ app, backTo, edit }: { app: App; backTo: string; edi
               const d = JT.parseDate(m.date);
               return (
                 <li key={m.message_id}>
-                  <span>{emailUrl(m) ? <a href={emailUrl(m)} target="_blank" rel="noreferrer" title="Open in Gmail">{m.subject || '(no subject)'}</a> : m.subject}</span>
+                  <span>{emailUrl(m, data.account) ? <a href={emailUrl(m, data.account)} target="_blank" rel="noreferrer" title="Open in Gmail">{m.subject || '(no subject)'}</a> : m.subject}</span>
                   <small>{[d && stamp(d, now), m.kind, m.from].filter(Boolean).join(' · ')}</small>
                 </li>
               );
