@@ -133,7 +133,17 @@ function setSettings_(values) {
 function load_() {
   const tab = (n) => readTab_(n).rows;
   return { apps: tab('Applications'), discs: tab('Discoveries'), emails: tab('Emails'), activity: tab('Activity').slice(-300).reverse(), settings: tab('Settings'),
-    account: PropertiesService.getScriptProperties().getProperty('GMAIL_ADDRESS') || '' };
+    account: account_() };
+}
+
+/** The mailbox this script reads. Saved at setup; looked up and kept the first time it is missing. */
+function account_() {
+  const props = PropertiesService.getScriptProperties();
+  let me = props.getProperty('GMAIL_ADDRESS') || '';
+  if (!me) {
+    try { me = Gmail.Users.getProfile('me').emailAddress || ''; if (me) props.setProperty('GMAIL_ADDRESS', me); } catch (ignored) { /* links then use the browser's first account */ }
+  }
+  return me;
 }
 
 function cleanChanges_(changes) {
@@ -302,7 +312,7 @@ function syncGmail() {
     const query = JT.buildGmailQuery({ after: JT.gmailAfter(sinceAt || new Date(), sinceAt ? 2 : 30) });
     const known = {};
     readTab_('Emails').rows.forEach((e) => { known[e.message_id] = 1; });
-    const me = PropertiesService.getScriptProperties().getProperty('GMAIL_ADDRESS') || '';
+    const me = account_();
     const found = [], threadIds = [];
     let pageToken = '', partial = false, cursor = since;
     do {
