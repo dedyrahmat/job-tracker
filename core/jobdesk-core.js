@@ -267,10 +267,24 @@
   var PRIORITY = ['offer', 'rejection', 'interview', 'assessment', 'confirmation'];
   var IGNORE = /security code|verification code|verify your (email|account)|one[- ]time (code|password)|reset your password|confirm your email|job alert|jobs? (you may|recommended)|newsletter|unsubscribe from/i;
 
-  /* msg: {subject, snippet, from, fromName, direction:'in'|'out', to:[...]} */
+  // Newsletters, digests and marketing mail mention "interview" and "job" a lot but are never about one application.
+  var BULK_SENDER = /^(newsletters?|digest|marketing|promotions?|deals|jobalerts?|job-?alerts?|messages|invitations)[-_.\w]*@/i;
+  var BULK_FOOTER = /you('| a)?re receiving this (email|message)?\s*because you (subscribed|signed up|are subscribed|follow)|manage (your )?(email )?(preferences|subscriptions)|view (this email )?in (your )?browser|unsubscribe from (this|these) (list|emails)/i;
+  L.isBulkMail = function (m) {
+    if (BULK_SENDER.test(m.from || '')) return true;
+    return !L.isAtsSender(m.from) && BULK_FOOTER.test(m.body || '');
+  };
+  /* Plain text from an HTML email body: drops style/script, turns tags into spaces, decodes entities. */
+  L.htmlToText = function (html) {
+    return L.decodeEntities(String(html || '').replace(/&nbsp;/gi, ' ').replace(/<(style|script|head)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>|<\/(p|div|li|tr|h\d)>/gi, '\n').replace(/<[^>]+>/g, ' ')).replace(/[ \t ]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
+  };
+
+  /* msg: {subject, snippet, body?, from, fromName, direction:'in'|'out', to:[...]}. body is the whole email text
+     when we have it; the 100-character snippet is only the fallback. */
   L.classifyMessage = function (m) {
-    var subj = L.decodeEntities(m.subject), snip = L.decodeEntities(m.snippet);
+    var subj = L.decodeEntities(m.subject), snip = L.decodeEntities(m.body || m.snippet);
     var out = { kind: 'ignore', confidence: 'low', reasons: [] };
+    if (m.direction !== 'out' && L.isBulkMail(m)) { out.reasons.push('newsletter or bulk mail'); return out; }
     if (IGNORE.test(subj) || (IGNORE.test(snip) && /code/i.test(subj + snip) && /security|verification|one[- ]time/i.test(subj + snip))) return out;
 
     var scores = {};

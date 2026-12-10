@@ -133,3 +133,13 @@ test('sync never overrides a status set by hand', () => {
   assert.equal(a.status, 'On Hold');
   assert.equal(a.needs_review, 'TRUE');
 });
+
+test('sync reads the whole email body, so a rejection buried below the snippet is found', () => {
+  const b64 = (s) => Buffer.from(s).toString('base64url');
+  const m = gmsg('gb1', 'thr_b1', 'Hello from Brightpath Labs', 'Thank you for your interest in Brightpath Labs.', 'Brightpath Talent <jobs@brightpath.example>');
+  m.payload.mimeType = 'multipart/alternative';
+  m.payload.parts = [{ mimeType: 'text/plain', body: { data: b64('Thank you for your interest.\n\n' + 'filler '.repeat(80) + '\nWe regret to inform you that we are not moving forward.') } }];
+  const { post, rows } = boot([{ id: 'thr_b1', messages: [m] }]);
+  post({ action: 'sync' });
+  assert.equal(rows('Emails').find((e) => e.message_id === 'gb1')?.kind, 'rejection');
+});

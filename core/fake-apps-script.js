@@ -25,7 +25,11 @@ export function createFakeAppsScript(JT, data, gmailThreads = []) {
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (s) => ({ text: s, setMimeType() { return this; } }) },
-    Utilities: { getUuid: () => 'uuid' },
+    Utilities: {
+      getUuid: () => 'uuid',
+      base64DecodeWebSafe: (s) => Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)),
+      newBlob: (bytes) => ({ getDataAsString: () => new TextDecoder().decode(Uint8Array.from(bytes)) })
+    },
     ScriptApp: { getProjectTriggers: () => [], deleteTrigger: () => {}, newTrigger: () => ({}) },
     Gmail: { Users: {
       getProfile: () => ({ emailAddress: 'me@example.com' }),

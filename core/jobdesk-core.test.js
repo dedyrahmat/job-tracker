@@ -127,3 +127,26 @@ test('sanitizeCell stops formulas and serializes values', () => {
   assert.equal(L.sanitizeCell(['a']), '["a"]');
   assert.equal(L.sanitizeCell(null), '');
 });
+
+test('newsletters are ignored even when the subject says "interview"', () => {
+  const n = { subject: 'How to Beat the Hiring Reject Machine: What It Takes to Get an Interview Right Now', snippet: 'Your weekly career tips',
+    from: 'newsletters-noreply@linkedin.com', direction: 'in' };
+  assert.equal(L.classifyMessage(n).kind, 'ignore');
+  assert.equal(L.enrichMessage(n), null);
+  // an unknown sender is caught by the subscription footer in the body
+  const footer = { subject: 'Interview tips', snippet: 'tips', body: 'Tips... You are receiving this email because you subscribed to Career Weekly. Manage preferences.', from: 'hello@careerweekly.example', direction: 'in' };
+  assert.equal(L.classifyMessage(footer).kind, 'ignore');
+  // the same words from an ATS are still a real message
+  assert.equal(L.classifyMessage({ subject: 'Next steps', body: 'Please manage your preferences. We would like to invite you to an interview, select a time.', from: 'no-reply@ashbyhq.com', direction: 'in' }).kind, 'interview');
+});
+
+test('the whole body decides, not just the snippet', () => {
+  const m = { subject: 'Hello from Acme', snippet: 'Thank you for your interest in Acme.', from: 'jobs@acme.example', direction: 'in' };
+  assert.equal(L.classifyMessage(m).kind, 'ignore');
+  const withBody = Object.assign({}, m, { body: 'Thank you for your interest in Acme.\n\n' + 'x '.repeat(300) + '\nAfter careful review, we regret to inform you that we are not moving forward.' });
+  assert.equal(L.classifyMessage(withBody).kind, 'rejection');
+});
+
+test('htmlToText strips markup and styles', () => {
+  assert.equal(L.htmlToText('<style>p{color:red}</style><p>Hello&nbsp;<b>there</b></p><p>Bye</p>'), 'Hello there Bye');
+});

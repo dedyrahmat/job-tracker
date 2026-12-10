@@ -289,7 +289,7 @@ function syncGmail() {
       const res = Gmail.Users.Threads.list('me', pageToken ? { q: query, maxResults: 50, pageToken: pageToken } : { q: query, maxResults: 50 });
       (res.threads || []).forEach((th) => {
         if (partial || Date.now() - started > SYNC_BUDGET_MS) { partial = true; return; }
-        const full = Gmail.Users.Threads.get('me', th.id, { format: 'metadata', metadataHeaders: ['From', 'To', 'Subject'] });
+        const full = Gmail.Users.Threads.get('me', th.id, { format: 'full' });
         (full.messages || []).forEach((m) => {
           if (known[m.id]) return;
           const e = JT.enrichMessage(normalizeMessage_(m, th.id, me));
@@ -340,7 +340,21 @@ function syncGmail() {
   }
 }
 
-/* Gmail API message (format=metadata) to the shape the classifier expects. */
+/* The whole email as text: every text/plain part, or the HTML parts stripped when there is no plain text. */
+function bodyText_(part) {
+  const plain = [], html = [];
+  (function walk(p) {
+    if (!p) return;
+    if (p.body && p.body.data && /^text\/(plain|html)/.test(p.mimeType || '')) {
+      const text = Utilities.newBlob(Utilities.base64DecodeWebSafe(p.body.data)).getDataAsString('UTF-8');
+      (p.mimeType === 'text/plain' ? plain : html).push(text);
+    }
+    (p.parts || []).forEach(walk);
+  })(part);
+  return plain.length ? plain.join('\n') : JT.htmlToText(html.join('\n'));
+}
+
+/* Gmail API message (format=full) to the shape the classifier expects. */
 function normalizeMessage_(m, threadId, me) {
   const h = {};
   ((m.payload && m.payload.headers) || []).forEach((x) => { h[x.name.toLowerCase()] = x.value; });
@@ -351,7 +365,7 @@ function normalizeMessage_(m, threadId, me) {
     message_id: m.id, thread_id: tid, date: JT.toISO(new Date(Number(m.internalDate))),
     direction: (m.labelIds || []).indexOf('SENT') >= 0 ? 'out' : 'in',
     from: addr(from), fromName: /</.test(from) ? from.replace(/<.*$/, '').replace(/"/g, '').trim() : '',
-    to: String(h.to || '').split(',').map(addr).filter(Boolean), subject: h.subject || '', snippet: m.snippet || '',
+    to: String(h.to || '').split(',').map(addr).filter(Boolean), subject: h.subject || '', snippet: m.snippet || '', body: bodyText_(m.payload).slice(0, 30000),
     view_url: 'https://mail.google.com/mail/' + (me ? '?authuser=' + encodeURIComponent(me) : '') + '#all/' + tid
   };
 }
