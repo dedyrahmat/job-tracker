@@ -28,6 +28,8 @@ apps-script/0_Core.js
 .clasp.json
 apps-script/.clasp.json
 apps-script/.deployment
+apps-script/.token
+apps-script/1_Token.js
 .env*
 
 # impeccable runtime folders
