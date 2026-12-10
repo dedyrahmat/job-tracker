@@ -10,7 +10,7 @@ const msg = (o) => Object.assign({ message_id: 'mx' + Math.random().toString(36)
   direction: 'in', from: 'no-reply@ashbyhq.com', fromName: '', to: [], view_url: '' }, o);
 
 test('Gmail links pick the mailbox and the conversation', () => {
-  assert.equal(L.gmailUrl('me@example.com', '19ab'), 'https://mail.google.com/mail/u/me@example.com/#all/19ab');
+  assert.equal(L.gmailUrl('me@example.com', '19ab'), 'https://mail.google.com/mail/?authuser=me%40example.com#all/19ab');
   assert.equal(L.gmailUrl('', '19ab'), 'https://mail.google.com/mail/#all/19ab');
   assert.equal(L.gmailUrl('not an address/x', '19ab'), 'https://mail.google.com/mail/#all/19ab');
   assert.equal(L.gmailUrl('me@example.com', ''), '');

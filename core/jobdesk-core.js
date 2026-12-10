@@ -380,11 +380,12 @@
   };
 
   // ---------------------------------------------------------------- Gmail link
-  /* The conversation in the right mailbox. /u/<address>/ picks that account among several signed in to the browser;
-     without an address Gmail opens whichever account is first. Gmail cannot link to one message inside a conversation. */
+  /* The conversation in the right mailbox. ?authuser=<address> is Google's own account selector: it picks that account among
+     several signed in to the browser, and asks to sign in when it is not. (/u/<address>/ is not reliable: Gmail answers it with a 404.)
+     Without an address Gmail opens whichever account is first. Gmail cannot link to one message inside a conversation. */
   L.gmailUrl = function (account, threadId) {
     if (!threadId) return '';
-    var who = /^[^\s@/?#]+@[^\s@/?#]+$/.test(account || '') ? 'u/' + account.replace(/[^\w.@+-]/g, encodeURIComponent) + '/' : '';
+    var who = /^[^\s@/?#]+@[^\s@/?#]+$/.test(account || '') ? '?authuser=' + encodeURIComponent(account) : '';
     return 'https://mail.google.com/mail/' + who + '#all/' + encodeURIComponent(threadId);
   };
 
